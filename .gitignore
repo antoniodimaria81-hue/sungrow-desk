@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Configurazione locale con IP reali
+config.env
+.env
+*.local
+
+# Cache / runtime
+live.json
+*.tmp
+.DS_Store

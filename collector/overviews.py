@@ -1,0 +1,10 @@
+"""Presentation only: signed measurements and original catalog remain unchanged."""
+def fields(*items):return [(label,k if k.startswith('uid_') else 'sg_'+k) for label,k in items]
+SPECS={
+ 'Produzione':('CAMPO FOTOVOLTAICO','sg_total_dc_power','Potenza in continua',[(f'MPPT {i}',fields(('Potenza',f'mppt{i}_power'),('Tensione',f'mppt{i}_voltage'),('Corrente',f'mppt{i}_current'))) for i in (1,2)]),
+ 'Batteria':('ACCUMULO','sg_battery_level','Carica riportata dall’inverter',[('Stato del banco',fields(('Capacità','uid_battery_capacity_high_precision'),('Salute','battery_state_of_health'),('Temperatura','battery_temperature'))),('Scambio elettrico',fields(('Potenza netta','battery_power'),('Tensione','battery_voltage'),('Corrente','battery_current')))]),
+ 'Rete e casa':('CONSUMO ISTANTANEO','sg_load_power','Potenza dei carichi',[('Scambio con la rete',fields(('Prelievo','import_power'),('Immissione','export_power'),('Contatore','meter_active_power'))),('Qualità della rete',fields(('Tensione','phase_a_voltage'),('Frequenza','grid_frequency'),('Fattore di potenza','power_factor')))]),
+ 'Tecnica':('IDENTITÀ INVERTER','sg_device_type','Modello rilevato',[('Funzionamento',fields(('Stato','inverter_state'),('Temperatura','inverter_temperature'),('Potenza nominale','inverter_rated_output'))),('Versioni installate',fields(('Inverter','inverter_firmware_version'),('Comunicazione','communication_module_firmware_version'),('Protocollo','protocol_version')))]),
+ 'Impostazioni':('GESTIONE ENERGETICA','sg_ems_mode_selection_raw','Modalità EMS · sola lettura',[('Finestra di carica',fields(('Minimo','uid_sg_battery_min_soc'),('Massimo','uid_sg_battery_max_soc'),('Riserva backup','battery_reserved_soc_for_backup'))),('Limiti di potenza',fields(('Carica','battery_max_charge_power'),('Scarica','battery_max_discharge_power'),('Immissione','export_power_limit')))])}
+def energy_pairs(cat):
+ totals={k.lower():k for k in cat if k.startswith('sg_total_')};return [(s.title,k,totals[k.lower().replace('sg_daily_','sg_total_')]) for k,s in cat.items() if s.tab=='Energia' and k.startswith('sg_daily_')]

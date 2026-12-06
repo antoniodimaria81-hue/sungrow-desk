@@ -1,0 +1,15 @@
+[Unit]
+Description=Sungrow Desk — telemetria Modbus locale in sola lettura
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=-%h/.config/sungrow-desk/config.env
+ExecStart=/usr/bin/python3 %h/.local/share/sungrow-desk/collector/collector.py
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
