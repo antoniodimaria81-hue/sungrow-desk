@@ -6,6 +6,38 @@ Nessun cloud, nessuna chiave API, nessuna dipendenza Python esterna: tutta la te
 
 ---
 
+## Anteprima UI
+
+*(Screenshot generati con dati telemetrici dimostrativi.)*
+
+### Widget nella barra di Omarchy
+
+![Widget barra Omarchy](docs/screenshots/bar-widget.png)
+
+### Flussi di potenza
+
+![Scheda Flussi di potenza](docs/screenshots/01-flussi.png)
+
+### Altre schede del pannello
+
+| Batterie individuali | Produzione (MPPT) |
+| --- | --- |
+| ![Batterie individuali](docs/screenshots/02-batterie.png) | ![Produzione](docs/screenshots/03-produzione.png) |
+
+| Banco batterie | Rete e casa |
+| --- | --- |
+| ![Banco batterie](docs/screenshots/04-banco.png) | ![Rete e casa](docs/screenshots/05-rete.png) |
+
+| Energia (oggi / totale) | Tecnica |
+| --- | --- |
+| ![Energia](docs/screenshots/06-energia.png) | ![Tecnica](docs/screenshots/07-tecnica.png) |
+
+| Impostazioni (sola lettura) | |
+| --- | --- |
+| ![Impostazioni](docs/screenshots/08-impostazioni.png) | |
+
+---
+
 ## Come funziona
 
 L'applicazione è composta da due parti disaccoppiate tramite una cache JSON locale:
@@ -211,6 +243,8 @@ sungrow-desk/
 ├── README.md
 ├── config.env.example              # Template configurazione (nessun IP reale)
 ├── install.sh                      # Script di installazione utente
+├── docs/
+│   └── screenshots/                # Anteprime UI (dati dimostrativi)
 ├── systemd/
 │   └── sungrow-desk.service        # Servizio systemd --user
 ├── collector/
