@@ -1,6 +1,14 @@
 """One persistent, serialized Modbus reader. No writes to the equipment."""
-import json, os, pathlib, socket, sys, time
-from data.config import HOST, SBS_UNITS, UNIT_ID
+import ctypes
+import fcntl
+import json
+import os
+import pathlib
+import signal
+import socket
+import sys
+import time
+from data.config import EXTRA_ARGS, HOST, SBS_UNITS, UNIT_ID
 from data.read_sensors import decode, read_words
 from data.sbs import read_pack
 from data.sungrow_derived import catalog, derived
@@ -15,6 +23,38 @@ PACKS = {f'sbs_{u}' for u in SBS_UNITS}
 ALL = set(INDEX) | PACKS
 FAST = .5
 SLOW = 10.
+LOCK_PATH = pathlib.Path(os.environ.get('XDG_RUNTIME_DIR') or (pathlib.Path.home() / '.cache')) / 'sungrow-desk' / 'collector.lock'
+
+
+def _bind_parent_lifetime():
+    """Ensure the collector exits if the parent shell process dies unexpectedly."""
+    try:
+        libc = ctypes.CDLL('libc.so.6')
+        libc.prctl(1, signal.SIGTERM, 0, 0, 0)
+        if os.getppid() == 1:
+            sys.exit(0)
+    except OSError:
+        pass
+
+
+def _acquire_lock():
+    LOCK_PATH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(LOCK_PATH, os.O_CREAT | os.O_RDWR, 0o600)
+    for _ in range(25):
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError:
+            time.sleep(.1)
+    os.close(fd)
+    return None
+
+
+def _write_cache(payload):
+    CACHE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = CACHE.with_suffix('.' + str(os.getpid()) + '.tmp')
+    tmp.write_text(json.dumps(payload, ensure_ascii=False))
+    tmp.replace(CACHE)
 
 
 def snapshot(last, now):
@@ -111,10 +151,7 @@ class Reader:
 
 
 def save(last):
-    CACHE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = CACHE.with_suffix('.' + str(os.getpid()) + '.tmp')
-    tmp.write_text(json.dumps(snapshot(last, time.time()), ensure_ascii=False))
-    tmp.replace(CACHE)
+    _write_cache(snapshot(last, time.time()))
 
 
 class Scheduler:
@@ -151,13 +188,25 @@ class Scheduler:
 
 
 def main():
-    if not HOST[0]:
-        sys.exit('SUNGROW_HOST is not configured. Create ~/.config/sungrow-desk/config.env (see config.env.example).')
     os.umask(0o077)
+    _bind_parent_lifetime()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+
+    if not HOST[0]:
+        if '--once' not in EXTRA_ARGS:
+            _write_cache({'updated': 0, 'error': 'unconfigured', 'values': {}, 'times': {}})
+        print('SUNGROW_HOST is not configured.', file=sys.stderr)
+        sys.exit(2)
+
+    lock_fd = _acquire_lock()
+    if lock_fd is None:
+        return
+
     last = {}
     reader = Reader(last)
     try:
-        if '--once' in sys.argv:
+        if '--once' in EXTRA_ARGS:
             for batch in jobs(ALL):
                 reader(batch)
             save(last)
@@ -174,6 +223,7 @@ def main():
             time.sleep(max(0, min(deadline, check) - time.monotonic()))
     finally:
         reader.close()
+        os.close(lock_fd)
 
 
 if __name__ == '__main__':

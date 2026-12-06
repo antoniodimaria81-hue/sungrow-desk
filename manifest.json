@@ -6,9 +6,11 @@
   "author": "sungrow-desk",
   "description": "Read-only local Modbus TCP telemetry for Sungrow SH series inverters and SBS050 battery packs.",
   "kinds": [
+    "service",
     "bar-widget"
   ],
   "entryPoints": {
+    "service": "Service.qml",
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {

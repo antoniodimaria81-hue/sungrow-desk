@@ -1,9 +1,9 @@
 import json, pathlib, socket, struct, sys, time
 
 try:
-    from .config import HOST, UNIT_ID
+    from .config import EXTRA_ARGS, HOST, UNIT_ID
 except ImportError:
-    from config import HOST, UNIT_ID
+    from config import EXTRA_ARGS, HOST, UNIT_ID
 
 
 def decode(b, r):
@@ -49,7 +49,7 @@ if __name__ == '__main__':
     reg_path = pathlib.Path(__file__).resolve().parent / 'registers.json'
     registers = [{**r, 'unit': UNIT_ID} for r in json.loads(reg_path.read_text())]
     catalog = {r['id']: r for r in registers}
-    keys = sys.argv[1:]
+    keys = EXTRA_ARGS
     if keys == ['--list']:
         for r in registers:
             print(r['id'], r['name'], r['uom'], sep='\t')
@@ -57,7 +57,8 @@ if __name__ == '__main__':
     if not keys or any(k not in catalog for k in keys):
         sys.exit('Use --list or provide listed sensor IDs')
     if not HOST[0]:
-        sys.exit('SUNGROW_HOST is not configured. Set SUNGROW_HOST or ~/.config/sungrow-desk/config.env.')
+        print('SUNGROW_HOST is not configured. Pass --host, set SUNGROW_HOST, or configure ~/.config/sungrow-desk/config.env.', file=sys.stderr)
+        sys.exit(2)
     failed = False
     with socket.create_connection(HOST, 5) as s, s.makefile('rb') as f:
         s.settimeout(10)

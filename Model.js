@@ -283,6 +283,9 @@ function formatBar(snapshot, nowSec) {
 }
 
 function overallStatus(snapshot, nowSec) {
+    if (snapshot && snapshot.error === "unconfigured") {
+        return { ok: false, text: "Set inverter IP" };
+    }
     if (!snapshot || !snapshot.updated) {
         return { ok: false, text: "Waiting for first reading" };
     }
