@@ -50,8 +50,8 @@ Fully local: no cloud connection, no external Python dependencies, and no separa
 
 2. **Bar widget and panel (`BarWidget.qml`, `Panel.qml`, `Model.js`)**
    - **`BarWidget.qml`**: watches `~/.cache/sungrow-desk/live.json` and displays `PV · Home · Bat % power` in the bar, flagging missing configuration, stale data, or connection loss.
-   - **`Panel.qml`**: 8-tab popout panel with a live power flow diagram, individual SBS050 pack telemetry, daily/lifetime energy table, MPPT, grid, diagnostics, and read-only EMS settings.
-   - **Keyboard shortcuts**: `1`–`8` switch tabs, `h` / `l` cycle tabs, `r` refreshes, `Esc` closes.
+   - **`Panel.qml`**: 8-tab popout panel with a live power flow diagram, individual SBS050 pack telemetry, graphical cumulative energy flows (Today / Lifetime), MPPT, grid, diagnostics, and read-only EMS settings.
+   - **Keyboard shortcuts**: `1`–`8` switch tabs, `h` / `l` cycle tabs, `t` toggles Today / Lifetime on the Energy tab, `r` refreshes, `Esc` closes.
 
 ---
 

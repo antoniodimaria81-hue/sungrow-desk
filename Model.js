@@ -298,3 +298,82 @@ function overallStatus(snapshot, nowSec) {
     }
     return { ok: true, text: "Updated" };
 }
+
+function makeMix(aVal, bVal, cVal, aLabel, bLabel, cLabel) {
+    var a = isFiniteNum(aVal) && aVal > 0 ? aVal : 0;
+    var b = isFiniteNum(bVal) && bVal > 0 ? bVal : 0;
+    var c = isFiniteNum(cVal) && cVal > 0 ? cVal : 0;
+    var sum = a + b + c;
+    if (sum <= 0.01) {
+        return {
+            active: false,
+            a: 0, b: 0, c: 0,
+            aText: aLabel + " —",
+            bText: bLabel + " —",
+            cText: cLabel + " —"
+        };
+    }
+    var rA = a / sum;
+    var rB = b / sum;
+    var rC = c / sum;
+    return {
+        active: true,
+        a: rA, b: rB, c: rC,
+        aText: aLabel + " " + Math.round(rA * 100) + "%",
+        bText: bLabel + " " + Math.round(rB * 100) + "%",
+        cText: cLabel + " " + Math.round(rC * 100) + "%"
+    };
+}
+
+function energyView(snapshot, nowSec, period) {
+    var total = period === "total";
+    var pfx = total ? "sg_total_" : "sg_daily_";
+    var pv = anyVal(snapshot, pfx + "pv_generation", nowSec);
+    var direct = anyVal(snapshot, pfx + "direct_energy_consumption", nowSec);
+    var consumed = anyVal(snapshot, pfx + "consumed_energy", nowSec);
+    var batCharge = anyVal(snapshot, pfx + "battery_charge", nowSec);
+    var batChargePv = anyVal(snapshot, pfx + "battery_charge_from_pv", nowSec);
+    var batDischarge = anyVal(snapshot, pfx + "battery_discharge", nowSec);
+    var gridExport = anyVal(snapshot, pfx + "exported_energy", nowSec);
+    var gridExportPv = anyVal(snapshot, total ? "sg_total_exported_energy_from_pv" : "sg_daily_exported_energy_from_PV", nowSec);
+    var gridImport = anyVal(snapshot, pfx + "imported_energy", nowSec);
+
+    var selfSuffPct = "—";
+    var selfSuffSub = "—";
+    if (isFiniteNum(consumed) && consumed > 0.01 && isFiniteNum(gridImport)) {
+        var suff = Math.max(0, Math.min(100, (1 - Math.max(0, gridImport) / consumed) * 100));
+        selfSuffPct = Math.round(suff) + "%";
+        selfSuffSub = Math.round(suff) + "% self";
+    }
+
+    var selfConsPct = "—";
+    if (isFiniteNum(pv) && pv > 0.01 && isFiniteNum(gridExport)) {
+        var cons = Math.max(0, Math.min(100, (1 - Math.max(0, gridExport) / pv) * 100));
+        selfConsPct = Math.round(cons) + "%";
+    }
+
+    var netGridText = "—";
+    if (isFiniteNum(gridExport) && isFiniteNum(gridImport)) {
+        var d = gridExport - gridImport;
+        var sign = d > 0.05 ? "+" : (d < -0.05 ? "−" : "");
+        netGridText = sign + fmtEnergy(Math.abs(d));
+    }
+
+    return {
+        pv: pv,
+        direct: direct,
+        consumed: consumed,
+        batCharge: batCharge,
+        batChargePv: batChargePv,
+        batDischarge: batDischarge,
+        gridExport: gridExport,
+        gridExportPv: gridExportPv,
+        gridImport: gridImport,
+        selfSufficiencyPct: selfSuffPct,
+        selfSufficiencySub: selfSuffSub,
+        selfConsumptionPct: selfConsPct,
+        netGridText: netGridText,
+        pvSplit: makeMix(direct, batChargePv, gridExportPv, "Home", "Bat", "Grid"),
+        homeSplit: makeMix(direct, batDischarge, gridImport, "PV", "Bat", "Grid")
+    };
+}

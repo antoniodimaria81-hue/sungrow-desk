@@ -12,11 +12,13 @@ Ui.Panel {
     property var anchorItem: null
     property var hostWidget: null
     property string currentTab: "flows"
+    property string energyPeriod: "daily"
 
     readonly property var snap: hostWidget ? hostWidget.snapshot : ({})
     readonly property real nowSec: hostWidget ? hostWidget.nowSec : (Date.now() / 1000)
     readonly property var statusInfo: hostWidget ? hostWidget.statusInfo : ({ ok: false, text: "Waiting" })
     readonly property var currentSpec: Model.OVERVIEW_SPECS[currentTab] || null
+    readonly property var energyData: Model.energyView(snap, nowSec, energyPeriod)
 
     readonly property color solarColor: "#e0af68"
     readonly property color batChargeColor: "#9ece6a"
@@ -41,10 +43,38 @@ Ui.Panel {
         return Model.fmtWatts(v * c)
     }
 
+    function drawFlowLeg(ctx, x1, y1, x2, y2, active, col, forward, withArrow) {
+        ctx.save()
+        ctx.lineWidth = active ? 2.4 : 1.4
+        ctx.strokeStyle = active ? col : root.idleLineColor
+        ctx.globalAlpha = active ? 0.9 : 0.35
+        ctx.beginPath()
+        ctx.moveTo(x1, y1)
+        ctx.lineTo(x2, y2)
+        ctx.stroke()
+
+        if (active && withArrow) {
+            var mx = (x1 + x2) / 2
+            var my = (y1 + y2) / 2
+            var ang = Math.atan2(y2 - y1, x2 - x1) + (forward ? 0 : Math.PI)
+            var sz = 5.5
+            ctx.fillStyle = col
+            ctx.globalAlpha = 1.0
+            ctx.beginPath()
+            ctx.moveTo(mx + sz * Math.cos(ang), my + sz * Math.sin(ang))
+            ctx.lineTo(mx - sz * Math.cos(ang - 0.55), my - sz * Math.sin(ang - 0.55))
+            ctx.lineTo(mx - sz * Math.cos(ang + 0.55), my - sz * Math.sin(ang + 0.55))
+            ctx.closePath()
+            ctx.fill()
+        }
+        ctx.restore()
+    }
+
     function switchTabIndex(idx) {
         if (idx >= 0 && idx < Model.TABS.length) {
             currentTab = Model.TABS[idx].id
             if (currentTab === "flows") flowCanvas.requestPaint()
+            else if (currentTab === "energy") energyCanvas.requestPaint()
         }
     }
 
@@ -58,7 +88,11 @@ Ui.Panel {
         }
     }
 
-    onSnapChanged: if (currentTab === "flows") flowCanvas.requestPaint()
+    onSnapChanged: {
+        if (currentTab === "flows") flowCanvas.requestPaint()
+        else if (currentTab === "energy") energyCanvas.requestPaint()
+    }
+    onEnergyPeriodChanged: if (currentTab === "energy") energyCanvas.requestPaint()
 
     Ui.KeyboardPanel {
         id: panel
@@ -80,6 +114,7 @@ Ui.Panel {
                 if (ch === "r" && root.hostWidget) root.hostWidget.refresh()
                 else if (ch === "h") root.stepTab(-1)
                 else if (ch === "l") root.stepTab(1)
+                else if (ch === "t" && root.currentTab === "energy") root.energyPeriod = (root.energyPeriod === "daily" ? "total" : "daily")
                 else if (ch >= "1" && ch <= "8") root.switchTabIndex(parseInt(ch, 10) - 1)
             }
 
@@ -146,6 +181,7 @@ Ui.Panel {
                             onClicked: {
                                 root.currentTab = modelData.id
                                 if (modelData.id === "flows") flowCanvas.requestPaint()
+                                else if (modelData.id === "energy") energyCanvas.requestPaint()
                             }
                         }
                     }
@@ -191,30 +227,7 @@ Ui.Panel {
                                 var gridLeftX = width - Commons.Style.space(140)
 
                                 function drawLeg(x1, y1, x2, y2, active, col, forward, withArrow) {
-                                    ctx.save()
-                                    ctx.lineWidth = active ? 2.4 : 1.4
-                                    ctx.strokeStyle = active ? col : root.idleLineColor
-                                    ctx.globalAlpha = active ? 0.9 : 0.35
-                                    ctx.beginPath()
-                                    ctx.moveTo(x1, y1)
-                                    ctx.lineTo(x2, y2)
-                                    ctx.stroke()
-
-                                    if (active && withArrow) {
-                                        var mx = (x1 + x2) / 2
-                                        var my = (y1 + y2) / 2
-                                        var ang = Math.atan2(y2 - y1, x2 - x1) + (forward ? 0 : Math.PI)
-                                        var sz = 5.5
-                                        ctx.fillStyle = col
-                                        ctx.globalAlpha = 1.0
-                                        ctx.beginPath()
-                                        ctx.moveTo(mx + sz * Math.cos(ang), my + sz * Math.sin(ang))
-                                        ctx.lineTo(mx - sz * Math.cos(ang - 0.55), my - sz * Math.sin(ang - 0.55))
-                                        ctx.lineTo(mx - sz * Math.cos(ang + 0.55), my - sz * Math.sin(ang + 0.55))
-                                        ctx.closePath()
-                                        ctx.fill()
-                                    }
-                                    ctx.restore()
+                                    root.drawFlowLeg(ctx, x1, y1, x2, y2, active, col, forward, withArrow)
                                 }
 
                                 // MPPT1 -> PV & MPPT2 -> PV
@@ -564,39 +577,378 @@ Ui.Panel {
                 }
 
                 // TAB 3: ENERGY
-                Ui.BorderSurface {
+                Column {
                     width: parent.width
-                    height: energyCol.implicitHeight + Commons.Style.space(16)
                     visible: root.currentTab === "energy"
-                    radius: Commons.Style.cornerRadius
-                    color: Commons.Style.normalFillFor(Commons.Color.foreground, Commons.Color.accent)
-                    borderSpec: Commons.Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
+                    spacing: Commons.Style.space(10)
 
-                    Column {
-                        id: energyCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Commons.Style.space(8)
-                        spacing: Commons.Style.space(6)
+                    // Top period switcher row
+                    Item {
+                        width: parent.width
+                        height: periodRow.implicitHeight
 
-                        Row {
-                            width: parent.width
-                            Text { width: parent.width * 0.52; text: "ENERGY BALANCE"; color: Commons.Color.accent; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
-                            Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: "TODAY"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
-                            Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: "TOTAL"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                        Text {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "CUMULATIVE ENERGY"
+                            color: Commons.Color.accent
+                            font.family: Commons.Style.font.family
+                            font.pixelSize: Commons.Style.font.caption
+                            font.bold: true
+                            textFormat: Text.PlainText
                         }
 
-                        Ui.PanelSeparator { width: parent.width }
+                        Row {
+                            id: periodRow
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Commons.Style.space(4)
+
+                            Repeater {
+                                model: [
+                                    { id: "daily", label: "Today" },
+                                    { id: "total", label: "Lifetime" }
+                                ]
+                                Ui.Button {
+                                    required property var modelData
+                                    text: modelData.label
+                                    fontSize: Commons.Style.font.bodySmall
+                                    selected: root.energyPeriod === modelData.id
+                                    onClicked: root.energyPeriod = modelData.id
+                                }
+                            }
+                        }
+                    }
+
+                    // Energy flow board
+                    Item {
+                        id: energyBoard
+                        width: parent.width
+                        height: Commons.Style.space(268)
+
+                        readonly property var ev: root.energyData
+                        readonly property real pvVal: Model.isFiniteNum(ev.pv) ? ev.pv : 0
+                        readonly property real consumedVal: Model.isFiniteNum(ev.consumed) ? ev.consumed : 0
+                        readonly property real batChgVal: Model.isFiniteNum(ev.batCharge) ? ev.batCharge : 0
+                        readonly property real batDisVal: Model.isFiniteNum(ev.batDischarge) ? ev.batDischarge : 0
+                        readonly property real gridExpVal: Model.isFiniteNum(ev.gridExport) ? ev.gridExport : 0
+                        readonly property real gridImpVal: Model.isFiniteNum(ev.gridImport) ? ev.gridImport : 0
+
+                        Canvas {
+                            id: energyCanvas
+                            anchors.fill: parent
+                            onPaint: {
+                                var ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+
+                                var cx = width * 0.5
+                                var pvBottomY = Commons.Style.space(58)
+                                var hubTopY = Commons.Style.space(113)
+                                var hubBottomY = Commons.Style.space(155)
+                                var hubY = Commons.Style.space(134)
+                                var homeTopY = Commons.Style.space(210)
+                                var hubHalfW = Commons.Style.space(42)
+                                var batRightX = Commons.Style.space(176)
+                                var gridLeftX = width - Commons.Style.space(176)
+                                var trackOffset = Commons.Style.space(7)
+
+                                // Solar PV -> Hub
+                                root.drawFlowLeg(ctx, cx, pvBottomY, cx, hubTopY, energyBoard.pvVal > 0.01, root.solarColor, true, true)
+                                // Hub -> Home
+                                root.drawFlowLeg(ctx, cx, hubBottomY, cx, homeTopY, energyBoard.consumedVal > 0.01, root.houseColor, true, true)
+
+                                // Hub <-> Battery (top: Hub -> Battery charge, bottom: Battery -> Hub discharge)
+                                root.drawFlowLeg(ctx, cx - hubHalfW, hubY - trackOffset, batRightX, hubY - trackOffset, energyBoard.batChgVal > 0.01, root.batChargeColor, true, true)
+                                root.drawFlowLeg(ctx, batRightX, hubY + trackOffset, cx - hubHalfW, hubY + trackOffset, energyBoard.batDisVal > 0.01, root.batDischargeColor, true, true)
+
+                                // Hub <-> Grid (top: Hub -> Grid export, bottom: Grid -> Hub import)
+                                root.drawFlowLeg(ctx, cx + hubHalfW, hubY - trackOffset, gridLeftX, hubY - trackOffset, energyBoard.gridExpVal > 0.01, root.gridExportColor, true, true)
+                                root.drawFlowLeg(ctx, gridLeftX, hubY + trackOffset, cx + hubHalfW, hubY + trackOffset, energyBoard.gridImpVal > 0.01, root.gridImportColor, true, true)
+                            }
+                        }
+
+                        // Top Center: SOLAR PV
+                        Ui.BorderSurface {
+                            x: energyBoard.width * 0.5 - width / 2
+                            y: 0
+                            width: Commons.Style.space(156)
+                            height: Commons.Style.space(58)
+                            radius: Commons.Style.cornerRadius
+                            color: Commons.Style.normalFillFor(Commons.Color.foreground, root.solarColor)
+                            borderSpec: Commons.Border.controlSpec("normal", root.solarColor, root.solarColor)
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 1
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "SOLAR PV"; color: root.solarColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtEnergy(energyBoard.ev.pv); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.subtitle; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Direct: " + Model.fmtEnergy(energyBoard.ev.direct); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
+                            }
+                        }
+
+                        // Middle Left: BATTERY
+                        Ui.BorderSurface {
+                            x: 0
+                            y: Commons.Style.space(93)
+                            width: Commons.Style.space(176)
+                            height: Commons.Style.space(82)
+                            radius: Commons.Style.cornerRadius
+                            color: Commons.Style.normalFillFor(Commons.Color.foreground, root.batChargeColor)
+                            borderSpec: Commons.Border.controlSpec("normal", root.batChargeColor, root.batChargeColor)
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.margins: Commons.Style.space(7)
+                                spacing: Commons.Style.space(4)
+
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "BATTERY"; color: root.batChargeColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+
+                                Row {
+                                    width: parent.width
+                                    Column {
+                                        width: parent.width / 2
+                                        spacing: 0
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "↓ IN"; color: root.batChargeColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtEnergy(energyBoard.ev.batCharge); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; font.bold: true; textFormat: Text.PlainText }
+                                    }
+                                    Column {
+                                        width: parent.width / 2
+                                        spacing: 0
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "↑ OUT"; color: root.batDischargeColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtEnergy(energyBoard.ev.batDischarge); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; font.bold: true; textFormat: Text.PlainText }
+                                    }
+                                }
+
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "From PV: " + Model.fmtEnergy(energyBoard.ev.batChargePv); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
+                            }
+                        }
+
+                        // Middle Center: Inverter Hub
+                        Ui.BorderSurface {
+                            x: energyBoard.width * 0.5 - width / 2
+                            y: Commons.Style.space(113)
+                            width: Commons.Style.space(84)
+                            height: Commons.Style.space(42)
+                            radius: Commons.Style.cornerRadius
+                            color: Commons.Color.background
+                            borderSpec: Commons.Border.controlSpec("normal", Commons.Color.accent, Commons.Color.accent)
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 0
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; width: Commons.Style.space(76); horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.anyVal("sg_device_type") || "Sungrow"; color: Commons.Color.accent; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: energyBoard.ev.selfSufficiencySub; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
+                            }
+                        }
+
+                        // Middle Right: GRID
+                        Ui.BorderSurface {
+                            anchors.right: parent.right
+                            y: Commons.Style.space(93)
+                            width: Commons.Style.space(176)
+                            height: Commons.Style.space(82)
+                            radius: Commons.Style.cornerRadius
+                            color: Commons.Style.normalFillFor(Commons.Color.foreground, root.gridExportColor)
+                            borderSpec: Commons.Border.controlSpec("normal", energyBoard.gridExpVal >= energyBoard.gridImpVal ? root.gridExportColor : root.gridImportColor, root.gridExportColor)
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.margins: Commons.Style.space(7)
+                                spacing: Commons.Style.space(4)
+
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "GRID"; color: energyBoard.gridExpVal >= energyBoard.gridImpVal ? root.gridExportColor : root.gridImportColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+
+                                Row {
+                                    width: parent.width
+                                    Column {
+                                        width: parent.width / 2
+                                        spacing: 0
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "↑ OUT"; color: root.gridExportColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtEnergy(energyBoard.ev.gridExport); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; font.bold: true; textFormat: Text.PlainText }
+                                    }
+                                    Column {
+                                        width: parent.width / 2
+                                        spacing: 0
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "↓ IN"; color: root.gridImportColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtEnergy(energyBoard.ev.gridImport); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; font.bold: true; textFormat: Text.PlainText }
+                                    }
+                                }
+
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "From PV: " + Model.fmtEnergy(energyBoard.ev.gridExportPv); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
+                            }
+                        }
+
+                        // Bottom Center: HOME
+                        Ui.BorderSurface {
+                            x: energyBoard.width * 0.5 - width / 2
+                            y: Commons.Style.space(210)
+                            width: Commons.Style.space(156)
+                            height: Commons.Style.space(58)
+                            radius: Commons.Style.cornerRadius
+                            color: Commons.Style.normalFillFor(Commons.Color.foreground, root.houseColor)
+                            borderSpec: Commons.Border.controlSpec("normal", root.houseColor, root.houseColor)
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 1
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "HOME"; color: root.houseColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtEnergy(energyBoard.ev.consumed); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.subtitle; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Direct PV: " + Model.fmtEnergy(energyBoard.ev.direct); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
+                            }
+                        }
+                    }
+
+                    // 2-Column Proportional Split Bars
+                    Row {
+                        width: parent.width
+                        spacing: Commons.Style.space(8)
 
                         Repeater {
-                            model: Model.ENERGY_ROWS
-                            Row {
+                            model: [
+                                {
+                                    title: "PV ALLOCATION",
+                                    mix: root.energyData.pvSplit,
+                                    colA: root.houseColor,
+                                    colB: root.batChargeColor,
+                                    colC: root.gridExportColor
+                                },
+                                {
+                                    title: "HOME SUPPLY MIX",
+                                    mix: root.energyData.homeSplit,
+                                    colA: root.solarColor,
+                                    colB: root.batDischargeColor,
+                                    colC: root.gridImportColor
+                                }
+                            ]
+
+                            Ui.BorderSurface {
+                                id: mixCard
                                 required property var modelData
-                                width: energyCol.width
-                                Text { width: parent.width * 0.52; text: modelData.label; elide: Text.ElideRight; color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
-                                Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: Model.fmtEnergy(root.anyVal(modelData.daily)); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; font.bold: true; textFormat: Text.PlainText }
-                                Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: Model.fmtEnergy(root.anyVal(modelData.total)); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
+                                readonly property bool aOn: modelData.mix.active && modelData.mix.a > 0.005
+                                readonly property bool bOn: modelData.mix.active && modelData.mix.b > 0.005
+                                readonly property bool cOn: modelData.mix.active && modelData.mix.c > 0.005
+                                readonly property int activeCount: (aOn ? 1 : 0) + (bOn ? 1 : 0) + (cOn ? 1 : 0)
+                                readonly property real segGap: Commons.Style.space(2)
+                                readonly property real availW: Math.max(0, mixTrack.width - Math.max(0, activeCount - 1) * segGap)
+                                readonly property real wA: aOn ? ((!bOn && !cOn) ? availW : Math.round(availW * modelData.mix.a)) : 0
+                                readonly property real wB: bOn ? (!cOn ? Math.max(0, availW - wA) : Math.round(availW * modelData.mix.b)) : 0
+                                readonly property real wC: cOn ? Math.max(0, availW - wA - wB) : 0
+
+                                width: (parent.width - Commons.Style.space(8)) / 2
+                                height: mixCol.implicitHeight + Commons.Style.space(16)
+                                radius: Commons.Style.cornerRadius
+                                color: Commons.Style.normalFillFor(Commons.Color.foreground, Commons.Color.accent)
+                                borderSpec: Commons.Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
+
+                                Column {
+                                    id: mixCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: Commons.Style.space(8)
+                                    spacing: Commons.Style.space(5)
+
+                                    Text {
+                                        text: mixCard.modelData.title
+                                        color: Commons.Color.accent
+                                        font.family: Commons.Style.font.family
+                                        font.pixelSize: Commons.Style.font.caption
+                                        font.bold: true
+                                        textFormat: Text.PlainText
+                                    }
+
+                                    Item {
+                                        id: mixTrack
+                                        width: parent.width
+                                        height: Commons.Style.space(7)
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: height / 2
+                                            color: Commons.Color.muted
+                                            opacity: 0.25
+                                        }
+
+                                        Row {
+                                            anchors.fill: parent
+                                            spacing: mixCard.segGap
+                                            Rectangle { visible: mixCard.aOn && mixCard.wA > 0; width: mixCard.wA; height: parent.height; radius: height / 2; color: mixCard.modelData.colA }
+                                            Rectangle { visible: mixCard.bOn && mixCard.wB > 0; width: mixCard.wB; height: parent.height; radius: height / 2; color: mixCard.modelData.colB }
+                                            Rectangle { visible: mixCard.cOn && mixCard.wC > 0; width: mixCard.wC; height: parent.height; radius: height / 2; color: mixCard.modelData.colC }
+                                        }
+                                    }
+
+                                    Row {
+                                        width: parent.width
+                                        spacing: Commons.Style.space(10)
+                                        Repeater {
+                                            model: [
+                                                { col: mixCard.modelData.colA, txt: mixCard.modelData.mix.aText },
+                                                { col: mixCard.modelData.colB, txt: mixCard.modelData.mix.bText },
+                                                { col: mixCard.modelData.colC, txt: mixCard.modelData.mix.cText }
+                                            ]
+                                            Row {
+                                                required property var modelData
+                                                spacing: Commons.Style.space(4)
+                                                Rectangle {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: Commons.Style.space(6)
+                                                    height: Commons.Style.space(6)
+                                                    radius: width / 2
+                                                    color: modelData.col
+                                                }
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: modelData.txt
+                                                    color: Commons.Color.muted
+                                                    font.family: Commons.Style.font.family
+                                                    font.pixelSize: Commons.Style.font.caption
+                                                    textFormat: Text.PlainText
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom 3-Card Summary Strip
+                    Row {
+                        width: parent.width
+                        spacing: Commons.Style.space(8)
+                        Repeater {
+                            model: [
+                                { label: "Self-sufficiency", val: root.energyData.selfSufficiencyPct },
+                                { label: "Self-consumption", val: root.energyData.selfConsumptionPct },
+                                { label: "Net grid balance", val: root.energyData.netGridText }
+                            ]
+                            Ui.BorderSurface {
+                                required property var modelData
+                                width: (parent.width - Commons.Style.space(16)) / 3
+                                height: Commons.Style.space(48)
+                                radius: Commons.Style.cornerRadius
+                                color: Commons.Style.normalFillFor(Commons.Color.foreground, Commons.Color.accent)
+                                borderSpec: Commons.Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
+
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: Commons.Style.space(2)
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: modelData.label
+                                        color: Commons.Color.muted
+                                        font.family: Commons.Style.font.family
+                                        font.pixelSize: Commons.Style.font.caption
+                                        textFormat: Text.PlainText
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: modelData.val
+                                        color: Commons.Color.foreground
+                                        font.family: Commons.Style.font.family
+                                        font.pixelSize: Commons.Style.font.body
+                                        font.bold: true
+                                        textFormat: Text.PlainText
+                                    }
+                                }
                             }
                         }
                     }
