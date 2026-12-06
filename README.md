@@ -207,6 +207,7 @@ systemctl --user daemon-reload
 
 ```text
 sungrow-desk/
+├── LICENSE                         # Licenza GNU GPL v2.0
 ├── README.md
 ├── config.env.example              # Template configurazione (nessun IP reale)
 ├── install.sh                      # Script di installazione utente
@@ -239,3 +240,9 @@ sungrow-desk/
 - **Permessi ristretti**: il servizio usa `UMask=0077` e `NoNewPrivileges=true`; cache (`~/.cache/sungrow-desk/live.json`) e configurazione (`~/.config/sungrow-desk/config.env`) sono leggibili solo dal proprietario.
 - **UI sicura in QML**: tutti gli elementi `Text` usano `textFormat: Text.PlainText` per evitare interpretazione di markup nei dati letti.
 - **Zero segreti nel repository**: l'IP locale dell'inverter risiede esclusivamente in `~/.config/sungrow-desk/config.env` (escluso da `.gitignore`).
+
+---
+
+## Licenza
+
+Distribuito sotto licenza **GNU General Public License v2.0 (GPL-2.0)**. Vedi il file [LICENSE](LICENSE) per il testo completo.
