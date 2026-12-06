@@ -429,7 +429,7 @@ Ui.Panel {
                         Repeater {
                             model: [
                                 { label: "Today's PV", key: "sg_daily_pv_generation", energy: true },
-                                { label: "Battery level", key: "sg_battery_level", energy: false },
+                                { label: "Grid voltage", key: "sg_phase_a_voltage", energy: false },
                                 { label: "Grid frequency", key: "sg_grid_frequency", energy: false }
                             ]
                             Ui.BorderSurface {
