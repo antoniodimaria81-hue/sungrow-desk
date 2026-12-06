@@ -18,19 +18,19 @@ Fully local: no cloud connection, no external Python dependencies, and no separa
 
 ### Panel Tabs
 
-| Individual Batteries | Production (MPPT) |
+| Last 24 Hours | Individual Batteries |
 | --- | --- |
-| ![Individual batteries](docs/screenshots/02-batteries.png) | ![Production](docs/screenshots/03-production.png) |
+| ![Last 24 hours](docs/screenshots/02-history.png) | ![Individual batteries](docs/screenshots/03-batteries.png) |
 
-| Battery Bank | Grid & Home |
+| Production (MPPT) | Battery Bank |
 | --- | --- |
-| ![Battery bank](docs/screenshots/04-bank.png) | ![Grid and home](docs/screenshots/05-grid.png) |
+| ![Production](docs/screenshots/04-production.png) | ![Battery bank](docs/screenshots/05-bank.png) |
 
-| Energy (Today / Total) | Technical |
+| Grid & Home | Energy (Today / Lifetime) |
 | --- | --- |
-| ![Energy](docs/screenshots/06-energy.png) | ![Technical](docs/screenshots/07-technical.png) |
+| ![Grid and home](docs/screenshots/06-grid.png) | ![Energy](docs/screenshots/07-energy.png) |
 
-| Settings (Read-only) | |
+| Settings & Inverter Info | |
 | --- | --- |
 | ![Settings](docs/screenshots/08-settings.png) | |
 
@@ -45,12 +45,12 @@ Fully local: no cloud connection, no external Python dependencies, and no separa
    - Keeps one persistent, serialized Modbus TCP connection to the inverter's **WiNet-S / WiNet-S2** module (or Ethernet port) on port `502`.
    - **Read-only**: sends only Modbus `FC03` (Holding Registers) and `FC04` (Input Registers); never writes to the inverter.
    - **Contiguous register batching**: groups adjacent registers (up to 125 words) and falls back to single-register reads if a block is rejected.
-   - **Dual-rate polling**: updates active foreground sensors every `500 ms` and sweeps the full register map in the background every `10 s`, with a `12 ms` spacing between requests to avoid overloading the WiNet-S.
-   - Computes derived metrics (MPPT power, battery charge/discharge, grid import/export, consumed energy, inverter state and model labels) and updates `~/.cache/sungrow-desk/live.json` atomically.
+   - **Dual-rate polling**: updates active foreground sensors every `500 ms` while the panel is open (when fast polling is enabled) and sweeps the full register map every `10 s` in the background, with `12 ms` spacing between requests to avoid overloading the WiNet-S.
+   - Records a rolling 24-hour 5-minute history (`~/.cache/sungrow-desk/history.json`), updates `~/.cache/sungrow-desk/live.json` atomically, and dispatches native desktop notifications on inverter fault/derating, off-grid transitions, and low battery alerts.
 
 2. **Bar widget and panel (`BarWidget.qml`, `Panel.qml`, `Model.js`)**
    - **`BarWidget.qml`**: watches `~/.cache/sungrow-desk/live.json` and displays `PV · Home · Bat % power` in the bar, flagging missing configuration, stale data, or connection loss.
-   - **`Panel.qml`**: 8-tab popout panel with a live power flow diagram, individual SBS050 pack telemetry, graphical cumulative energy flows (Today / Lifetime), MPPT, grid, diagnostics, and read-only EMS settings.
+   - **`Panel.qml`**: single-row 8-tab popout panel (`Flows`, `24h`, `Batt`, `Prod`, `Bank`, `Grid`, `Energy`, `Settings`) with live power flow diagram, 24-hour PV/Home/SoC chart, automatic SBS050 module detection (`0..N`), graphical cumulative energy flows (`Today` / `Lifetime`), MPPT & grid metrics, desktop notification toggles, in-UI IP/Port settings, and read-only inverter/EMS details.
    - **Keyboard shortcuts**: `1`–`8` switch tabs, `h` / `l` cycle tabs, `t` toggles Today / Lifetime on the Energy tab, `r` refreshes, `Esc` closes.
 
 ---
@@ -66,31 +66,33 @@ flowchart LR
     end
 
     subgraph HOST["Linux Host running Omarchy"]
-        CFG["Configuration<br/>shell.json (omarchy bar set)<br/>or ~/.config/sungrow-desk/config.env"]
+        CFG["Configuration<br/>~/.config/sungrow-desk/config.env<br/>or shell.json (omarchy bar set)"]
 
         subgraph SHELL["omarchy-shell (Quickshell) · ~/.config/omarchy/plugins/sungrow.desk"]
-            SVC["Service.qml<br/>Manages single collector process"]
-            BAR["BarWidget.qml<br/>FileView + 2 s timer"]
-            PANEL["Panel.qml + Model.js<br/>Flow Canvas + 8 tabs"]
+            SVC["Service.qml<br/>Collector lifecycle + alerts"]
+            BAR["BarWidget.qml<br/>FileView + 500 ms lease"]
+            PANEL["Panel.qml + Model.js<br/>Flows, 24h chart, Settings"]
             BAR --> PANEL
         end
 
         subgraph PY["python3 -B collector/collector.py"]
             COL["500 ms / 10 s Scheduler<br/>Contiguous batching"]
             MOD["read_sensors.py + sbs.py<br/>FC03 / FC04 only (read-only)"]
-            DER["sungrow_derived.py<br/>Derived metrics & enums"]
+            DER["sungrow_derived.py + history.py<br/>Derived metrics & 24h ring buffer"]
             COL --> MOD
             MOD --> DER
         end
 
-        CACHE["~/.cache/sungrow-desk/live.json<br/>(atomic snapshot)"]
+        CACHE["~/.cache/sungrow-desk/<br/>live.json + history.json"]
     end
 
-    CFG -. "CLI args / env" .-> SVC
+    CFG -. "config / args" .-> SVC
+    PANEL -- "ctl.py set" --> CFG
     SVC -- "spawns" --> PY
     MOD <-- "TCP :502 (FC03/FC04)" --> INV
     DER -- "tmp + rename" --> CACHE
     CACHE -- "watchChanges" --> BAR
+    CACHE -- "alerts" --> SVC
 ```
 
 ---
@@ -153,23 +155,12 @@ omarchy plugin add https://github.com/myusernameisze/sungrow-desk.git --enable
 
 ### Configuration
 
-Configure your inverter parameters using the Omarchy CLI:
+1. Open the widget from the bar and go to the **Settings** tab (key `8`) to enter your inverter **IP** and **Port** (`502`) and click **Save**.
+2. From the same **Settings** tab you can toggle **Fast polling while open (500 ms)** and individual desktop notifications (**Fault/derating**, **Off-grid/blackout**, **Low battery**).
 
-```bash
-# Required: LAN IP of the inverter / WiNet-S module
-omarchy bar set sungrow.desk host 192.0.2.10
+#### CLI & Advanced Options (`~/.config/sungrow-desk/config.env`)
 
-# Optional (shown with their default values):
-omarchy bar set sungrow.desk port 502 --json
-omarchy bar set sungrow.desk unitId 1 --json
-omarchy bar set sungrow.desk sbsUnits "5,6,7,8"
-```
-
-> If you do not have **SBS050-V11** battery packs (or have fewer packs), set `omarchy bar set sungrow.desk sbsUnits ""` or list only your active Unit IDs (e.g. `"5,6"`).
-
-#### Alternative: `~/.config/sungrow-desk/config.env`
-
-If you track `~/.config/omarchy/shell.json` in dotfiles and prefer to keep your local inverter IP outside `shell.json`, copy `config.env.example` to `~/.config/sungrow-desk/config.env` (`chmod 600`) and edit it:
+If your inverter uses a non-default Modbus Unit ID or a different number of SBS050 battery packs, edit `~/.config/sungrow-desk/config.env` (`chmod 600`) or use `omarchy bar set`:
 
 ```ini
 SUNGROW_HOST=192.0.2.10
@@ -178,12 +169,21 @@ SUNGROW_UNIT_ID=1
 SUNGROW_SBS_UNITS=5,6,7,8
 ```
 
-Settings passed via `omarchy bar set` override `config.env`.
+Or via Omarchy CLI:
+
+```bash
+omarchy bar set sungrow.desk host 192.0.2.10
+omarchy bar set sungrow.desk unitId 1 --json
+omarchy bar set sungrow.desk sbsUnits "5,6,7,8"
+```
+
+> If you do not have **SBS050-V11** battery packs, set `SUNGROW_SBS_UNITS=` empty (or `omarchy bar set sungrow.desk sbsUnits ""`). The `Batt` tab and module grid hide automatically when no SBS modules are active.
 
 ### Update
 
 ```bash
 omarchy plugin update sungrow.desk
+omarchy restart shell
 ```
 
 ### Troubleshooting
@@ -195,9 +195,10 @@ omarchy-shell sungrow.desk status
 # Verify the collector process is running
 pgrep -af "sungrow.desk/collector/collector.py"
 
-# Inspect the live cache snapshot
+# Inspect the live cache snapshot and 24h history count
 jq '{updated, error, keys: (.values | length), pv: .values.sg_total_dc_power, soc: .values.sg_battery_level}' \
   ~/.cache/sungrow-desk/live.json
+jq '{updated, points: (.points | length)}' ~/.cache/sungrow-desk/history.json
 
 # List all supported inverter registers
 python3 -B ~/.config/omarchy/plugins/sungrow.desk/collector/data/read_sensors.py --list

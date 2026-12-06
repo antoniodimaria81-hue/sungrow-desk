@@ -1,6 +1,6 @@
 // Pure JS presentation model for Sungrow Desk (Omarchy / Quickshell)
 
-var VERSION = "1.0";
+var VERSION = "1.1";
 
 var LEGS = {
     sg_total_dc_power: 1,
@@ -8,8 +8,6 @@ var LEGS = {
     sg_load_power: -1,
     sg_battery_export_power_raw: -1
 };
-
-var MODULES = [5, 6, 7, 8];
 
 var EMS_MODES = {
     0: "Self-consumption",
@@ -20,12 +18,12 @@ var EMS_MODES = {
 
 var TABS = [
     { id: "flows", label: "Flows", title: "Power flows" },
-    { id: "batteries", label: "Batteries", title: "Individual batteries" },
-    { id: "production", label: "Production", title: "Production" },
+    { id: "history", label: "24h", title: "Last 24 hours" },
+    { id: "batt", label: "Batt", title: "Individual batteries" },
+    { id: "prod", label: "Prod", title: "Production" },
     { id: "bank", label: "Bank", title: "Battery bank" },
-    { id: "grid", label: "Grid & Home", title: "Grid & Home" },
+    { id: "grid", label: "Grid", title: "Grid & Home" },
     { id: "energy", label: "Energy", title: "Energy" },
-    { id: "technical", label: "Technical", title: "Technical" },
     { id: "settings", label: "Settings", title: "Settings" }
 ];
 
@@ -63,7 +61,7 @@ var UNITS = {
 };
 
 var OVERVIEW_SPECS = {
-    production: {
+    prod: {
         heading: "PV ARRAY",
         primary: "sg_total_dc_power",
         caption: "Total DC power",
@@ -131,66 +129,8 @@ var OVERVIEW_SPECS = {
                 ]
             }
         ]
-    },
-    technical: {
-        heading: "INVERTER IDENTITY",
-        primary: "sg_device_type",
-        caption: "Detected model",
-        cards: [
-            {
-                title: "Operation",
-                fields: [
-                    { label: "State", key: "sg_inverter_state" },
-                    { label: "Temperature", key: "sg_inverter_temperature" },
-                    { label: "Rated output", key: "sg_inverter_rated_output" }
-                ]
-            },
-            {
-                title: "Installed versions",
-                fields: [
-                    { label: "Inverter", key: "sg_inverter_firmware_version" },
-                    { label: "Communication", key: "sg_communication_module_firmware_version" },
-                    { label: "Protocol", key: "sg_protocol_version" }
-                ]
-            }
-        ]
-    },
-    settings: {
-        heading: "ENERGY MANAGEMENT",
-        primary: "sg_ems_mode_selection_raw",
-        caption: "EMS mode · read-only",
-        cards: [
-            {
-                title: "Charge window",
-                fields: [
-                    { label: "Minimum", key: "uid_sg_battery_min_soc" },
-                    { label: "Maximum", key: "uid_sg_battery_max_soc" },
-                    { label: "Backup reserve", key: "sg_battery_reserved_soc_for_backup" }
-                ]
-            },
-            {
-                title: "Power limits",
-                fields: [
-                    { label: "Charge", key: "sg_battery_max_charge_power" },
-                    { label: "Discharge", key: "sg_battery_max_discharge_power" },
-                    { label: "Export limit", key: "sg_export_power_limit" }
-                ]
-            }
-        ]
     }
 };
-
-var ENERGY_ROWS = [
-    { label: "PV generation", daily: "sg_daily_pv_generation", total: "sg_total_pv_generation" },
-    { label: "Direct consumption", daily: "sg_daily_direct_energy_consumption", total: "sg_total_direct_energy_consumption" },
-    { label: "Total consumed", daily: "sg_daily_consumed_energy", total: "sg_total_consumed_energy" },
-    { label: "Battery charge", daily: "sg_daily_battery_charge", total: "sg_total_battery_charge" },
-    { label: "Battery charge from PV", daily: "sg_daily_battery_charge_from_pv", total: "sg_total_battery_charge_from_pv" },
-    { label: "Battery discharge", daily: "sg_daily_battery_discharge", total: "sg_total_battery_discharge" },
-    { label: "Exported to grid", daily: "sg_daily_exported_energy", total: "sg_total_exported_energy" },
-    { label: "Exported from PV", daily: "sg_daily_exported_energy_from_PV", total: "sg_total_exported_energy_from_pv" },
-    { label: "Imported from grid", daily: "sg_daily_imported_energy", total: "sg_total_imported_energy" }
-];
 
 function isFiniteNum(v) {
     return typeof v === "number" && isFinite(v);
@@ -387,4 +327,118 @@ function formatUpdatedStatus(statusInfo, snapshot, nowSec) {
         return base + " · " + sec + "s ago";
     }
     return base;
+}
+
+function detectModules(snapshot) {
+    if (!snapshot || !snapshot.values) return [];
+    var seen = {};
+    var units = [];
+    var keys = Object.keys(snapshot.values);
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        var m = /^sbs_(\d+)_(soc|voltage|current|temperature|soh)$/.exec(k);
+        if (!m) continue;
+        var v = snapshot.values[k];
+        if (v === null || v === undefined) continue;
+        var u = parseInt(m[1], 10);
+        if (!seen[u]) {
+            seen[u] = true;
+            units.push(u);
+        }
+    }
+    units.sort(function(a, b) { return a - b; });
+    return units;
+}
+
+function visibleTabs(snapshot) {
+    var hasBatt = detectModules(snapshot).length > 0;
+    var out = [];
+    for (var i = 0; i < TABS.length; i++) {
+        if (TABS[i].id !== "batt" || hasBatt) out.push(TABS[i]);
+    }
+    return out;
+}
+
+function _parseBoolEnv(val, defVal) {
+    if (val === undefined || val === null || val === "") return defVal;
+    var s = String(val).trim().toLowerCase();
+    return !(s === "0" || s === "false");
+}
+
+function parseConfigEnv(rawText) {
+    var map = {};
+    var lines = String(rawText || "").split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (!line || line.charAt(0) === "#") continue;
+        var eq = line.indexOf("=");
+        if (eq <= 0) continue;
+        var key = line.slice(0, eq).trim();
+        var val = line.slice(eq + 1).trim();
+        if (val.length >= 2 && ((val.charAt(0) === '"' && val.charAt(val.length - 1) === '"') || (val.charAt(0) === "'" && val.charAt(val.length - 1) === "'"))) {
+            val = val.slice(1, -1);
+        }
+        map[key] = val;
+    }
+    return {
+        host: map.SUNGROW_HOST || "",
+        port: map.SUNGROW_PORT || "502",
+        unitId: map.SUNGROW_UNIT_ID || "",
+        sbsUnits: map.SUNGROW_SBS_UNITS !== undefined ? map.SUNGROW_SBS_UNITS : "",
+        hasUnitId: map.SUNGROW_UNIT_ID !== undefined,
+        hasSbsUnits: map.SUNGROW_SBS_UNITS !== undefined,
+        fastPolling: _parseBoolEnv(map.SUNGROW_FAST_POLLING, true),
+        notifyFault: _parseBoolEnv(map.SUNGROW_NOTIFY_FAULT, true),
+        notifyOffGrid: _parseBoolEnv(map.SUNGROW_NOTIFY_OFFGRID, true),
+        notifyLowBattery: _parseBoolEnv(map.SUNGROW_NOTIFY_LOW_BATTERY, true)
+    };
+}
+
+function historyStats(historyData, nowSec) {
+    var raw = historyData && Array.isArray(historyData.points) ? historyData.points : [];
+    var refEnd = isFiniteNum(nowSec) && nowSec > 0 ? nowSec : (Date.now() / 1000);
+    if (raw.length > 0 && isFiniteNum(raw[raw.length - 1].t)) {
+        refEnd = Math.max(refEnd, raw[raw.length - 1].t);
+    }
+    var startT = refEnd - 86400;
+    var pts = [];
+    var maxPv = null;
+    var maxLoad = null;
+    var minSoc = null;
+    var maxSoc = null;
+    var rawMaxP = 0;
+
+    for (var i = 0; i < raw.length; i++) {
+        var p = raw[i];
+        if (!p || !isFiniteNum(p.t) || p.t < startT || p.t > refEnd + 60) continue;
+        pts.push(p);
+        if (isFiniteNum(p.pv) && p.pv >= 0) {
+            if (maxPv === null || p.pv > maxPv) maxPv = p.pv;
+            if (p.pv > rawMaxP) rawMaxP = p.pv;
+        }
+        if (isFiniteNum(p.load) && p.load >= 0) {
+            if (maxLoad === null || p.load > maxLoad) maxLoad = p.load;
+            if (p.load > rawMaxP) rawMaxP = p.load;
+        }
+        if (isFiniteNum(p.soc) && p.soc >= 0 && p.soc <= 100) {
+            if (minSoc === null || p.soc < minSoc) minSoc = p.soc;
+            if (maxSoc === null || p.soc > maxSoc) maxSoc = p.soc;
+        }
+    }
+
+    var maxPower = Math.max(1000, Math.ceil((rawMaxP * 1.1) / 1000) * 1000);
+    return {
+        points: pts,
+        startT: startT,
+        endT: refEnd,
+        maxPower: maxPower,
+        peakPv: maxPv !== null ? fmtWatts(maxPv) : "—",
+        peakLoad: maxLoad !== null ? fmtWatts(maxLoad) : "—",
+        socRange: (minSoc !== null && maxSoc !== null) ? (fmtNum(minSoc, 0) + "% – " + fmtNum(maxSoc, 0) + "%") : "—",
+        samplesText: pts.length + " / 288"
+    };
+}
+
+function stripMarkup(s) {
+    return String(s || "").replace(/[<>&"'\r\n]/g, "").slice(0, 80);
 }

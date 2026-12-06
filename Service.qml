@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Model.js" as Model
 
 Item {
     id: root
@@ -11,6 +12,7 @@ Item {
 
     readonly property string collectorPath: decodeURIComponent(String(Qt.resolvedUrl("collector/collector.py")).replace(/^file:\/\//, ""))
     readonly property string configEnvPath: Quickshell.env("HOME") + "/.config/sungrow-desk/config.env"
+    readonly property string liveCachePath: Quickshell.env("HOME") + "/.cache/sungrow-desk/live.json"
 
     property bool destroying: false
     property bool pendingRestart: false
@@ -18,11 +20,18 @@ Item {
     property bool unconfigured: false
     property string lastConfigText: ""
 
+    property string lastAlertedState: ""
+    property int offGridState: -1
+    property bool lowBatArmed: true
+    property var notifyQueue: []
+
+    readonly property var parsedEnv: Model.parseConfigEnv(lastConfigText)
+
     function inlineSettings() {
-        var cfg = shell && shell.barConfig ? shell.barConfig : null
-        var layout = cfg && cfg.layout ? cfg.layout : null
+        const cfg = shell && shell.barConfig ? shell.barConfig : null
+        const layout = cfg && cfg.layout ? cfg.layout : null
         if (!layout) return null
-        var sections = ["left", "centerBegin", "center", "centerEnd", "tray", "right"]
+        const sections = ["left", "centerBegin", "center", "centerEnd", "tray", "right"]
         for (let s = 0; s < sections.length; s++) {
             const list = layout[sections[s]]
             if (!Array.isArray(list)) continue
@@ -37,19 +46,19 @@ Item {
     }
 
     function inlineArgs() {
-        var s = inlineSettings()
+        const s = inlineSettings()
         if (!s) return []
-        var args = []
-        if (s.host !== undefined && s.host !== null && String(s.host).trim() !== "") {
+        const args = []
+        if (!parsedEnv.host && s.host !== undefined && s.host !== null && String(s.host).trim() !== "") {
             args.push("--host", String(s.host).trim())
+            if (s.port !== undefined && s.port !== null && String(s.port).trim() !== "") {
+                args.push("--port", String(s.port).trim())
+            }
         }
-        if (s.port !== undefined && s.port !== null && String(s.port).trim() !== "") {
-            args.push("--port", String(s.port).trim())
-        }
-        if (s.unitId !== undefined && s.unitId !== null && String(s.unitId).trim() !== "") {
+        if (!parsedEnv.hasUnitId && s.unitId !== undefined && s.unitId !== null && String(s.unitId).trim() !== "") {
             args.push("--unit-id", String(s.unitId).trim())
         }
-        if (s.sbsUnits !== undefined && s.sbsUnits !== null) {
+        if (!parsedEnv.hasSbsUnits && s.sbsUnits !== undefined && s.sbsUnits !== null) {
             if (Array.isArray(s.sbsUnits)) {
                 args.push("--sbs-units", s.sbsUnits.join(","))
             } else {
@@ -60,20 +69,25 @@ Item {
     }
 
     readonly property string desiredArgsJson: JSON.stringify(inlineArgs())
+    readonly property string connectionSignature: [
+        parsedEnv.host,
+        parsedEnv.port,
+        parsedEnv.unitId,
+        parsedEnv.sbsUnits,
+        desiredArgsJson
+    ].join("|")
 
     function onConfigEnvLoaded(txt) {
-        var normalized = String(txt || "")
+        const normalized = String(txt || "")
         if (normalized !== lastConfigText) {
             lastConfigText = normalized
-            unconfigured = false
-            reconcileTimer.restart()
         }
     }
 
     function applyCollectorState() {
         if (destroying) return
         retryTimer.stop()
-        var cmd = ["/usr/bin/python3", "-B", root.collectorPath].concat(JSON.parse(root.desiredArgsJson))
+        const cmd = ["/usr/bin/python3", "-B", root.collectorPath].concat(JSON.parse(root.desiredArgsJson))
         if (collector.running) {
             pendingCommand = cmd
             pendingRestart = true
@@ -86,6 +100,100 @@ Item {
         collector.running = true
     }
 
+    function enqueueNotification(urgency, title, body) {
+        if (destroying) return
+        notifyQueue.push({ urgency: urgency, title: title, body: body })
+        pumpNotifyQueue()
+    }
+
+    function pumpNotifyQueue() {
+        if (destroying || notifyProc.running || notifyQueue.length === 0) return
+        const next = notifyQueue.shift()
+        notifyProc.command = ["omarchy-notification-send", "--app-name", "Sungrow Desk", "-u", next.urgency, next.title, next.body]
+        notifyProc.running = true
+    }
+
+    function evaluateNotifications(rawText) {
+        if (destroying || !rawText || !rawText.trim()) return
+        let snap = null
+        try {
+            snap = JSON.parse(rawText)
+        } catch (e) {
+            return
+        }
+        const nowSec = Date.now() / 1000
+        if (!snap || !snap.values || !Model.isFresh(snap.updated, nowSec, 60)) return
+
+        const vals = snap.values
+        const stateRaw = vals.sg_inverter_state
+        const state = typeof stateRaw === "string" ? stateRaw.trim() : ""
+
+        if (state) {
+            const faultStates = [
+                "Fault",
+                "Emergency Stop",
+                "Communicate fault",
+                "Update Failed",
+                "AFCI self-test shutdown",
+                "Derating Running",
+                "Warn Running"
+            ]
+            const isFault = faultStates.indexOf(state) !== -1 || state.indexOf("Unknown running state") === 0
+            if (parsedEnv.notifyFault) {
+                if (isFault && state !== lastAlertedState) {
+                    lastAlertedState = state
+                    const urg = (state.indexOf("Derating") !== -1 || state.indexOf("Warn") !== -1) ? "normal" : "critical"
+                    enqueueNotification(urg, "Inverter Alert", "State: " + Model.stripMarkup(state))
+                } else if (state === "Running" || state === "Standby" || state === "Initial standby") {
+                    lastAlertedState = ""
+                }
+            } else {
+                lastAlertedState = ""
+            }
+
+            const offGridStates = [
+                "Running (off-grid)",
+                "Off-grid Charge",
+                "Microgrid Operation",
+                "Emergency Charging Operation"
+            ]
+            const isOffGrid = offGridStates.indexOf(state) !== -1
+            if (parsedEnv.notifyOffGrid) {
+                if (offGridState === -1) {
+                    offGridState = isOffGrid ? 1 : 0
+                    if (isOffGrid) {
+                        enqueueNotification("critical", "Off-Grid Operation", "Running on battery backup (" + Model.stripMarkup(state) + ")")
+                    }
+                } else if (isOffGrid && offGridState === 0) {
+                    offGridState = 1
+                    enqueueNotification("critical", "Off-Grid Operation", "Grid power lost — running on backup")
+                } else if (!isOffGrid && offGridState === 1 && state === "Running") {
+                    offGridState = 0
+                    enqueueNotification("normal", "Grid Restored", "Inverter returned to on-grid operation")
+                }
+            } else {
+                offGridState = isOffGrid ? 1 : 0
+            }
+        }
+
+        const soc = vals.sg_battery_level
+        if (Model.isFiniteNum(soc)) {
+            const res = vals.sg_battery_reserved_soc_for_backup
+            const minS = vals.uid_sg_battery_min_soc
+            const threshold = Math.max(10, (Model.isFiniteNum(res) && res > 0) ? res : ((Model.isFiniteNum(minS) && minS > 0) ? minS : 15))
+            if (parsedEnv.notifyLowBattery) {
+                if (lowBatArmed && soc <= threshold) {
+                    lowBatArmed = false
+                    enqueueNotification("normal", "Low Battery (" + Math.round(soc) + "%)", "Reached reserve threshold (" + Math.round(threshold) + "%)")
+                } else if (!lowBatArmed && soc >= threshold + 3) {
+                    lowBatArmed = true
+                }
+            } else {
+                lowBatArmed = soc >= threshold + 3
+            }
+        }
+    }
+
     FileView {
         id: configEnvFile
         path: root.configEnvPath
@@ -96,9 +204,17 @@ Item {
         onLoadFailed: {
             if (root.lastConfigText !== "") {
                 root.lastConfigText = ""
-                reconcileTimer.restart()
             }
         }
+    }
+
+    FileView {
+        id: liveWatch
+        path: root.liveCachePath
+        watchChanges: true
+        printErrors: false
+        onLoaded: root.evaluateNotifications(text())
+        onFileChanged: reload()
     }
 
     Timer {
@@ -143,22 +259,30 @@ Item {
         }
     }
 
-    onShellChanged: reconcileTimer.restart()
-    onDesiredArgsJsonChanged: {
+    Process {
+        id: notifyProc
+        running: false
+        onExited: root.pumpNotifyQueue()
+    }
+
+    onConnectionSignatureChanged: {
         unconfigured = false
         reconcileTimer.restart()
     }
 
     Component.onCompleted: {
         configEnvFile.reload()
+        liveWatch.reload()
         reconcileTimer.restart()
     }
 
     Component.onDestruction: {
         destroying = true
+        notifyQueue = []
         reconcileTimer.stop()
         retryTimer.stop()
         unconfiguredWatchTimer.stop()
         collector.running = false
+        notifyProc.running = false
     }
 }

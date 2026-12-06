@@ -14,6 +14,7 @@ from data.sbs import read_pack
 from data.sungrow_derived import catalog, derived
 from demand import visible
 from flow_model import CACHE
+from history import HistoryRecorder
 
 BASE = pathlib.Path(__file__).resolve().parent
 ROWS = [{**r, 'unit': UNIT_ID} for r in json.loads((BASE / 'data/registers.json').read_text())]
@@ -205,13 +206,21 @@ def main():
 
     last = {}
     reader = Reader(last)
+    recorder = HistoryRecorder()
+
+    def publish():
+        now_wall = time.time()
+        snap = snapshot(last, now_wall)
+        _write_cache(snap)
+        recorder.maybe_record(snap['values'], now_wall)
+
     try:
         if '--once' in EXTRA_ARGS:
             for batch in jobs(ALL):
                 reader(batch)
-            save(last)
+            publish()
             return
-        schedule = Scheduler(ALL, reader, lambda: save(last))
+        schedule = Scheduler(ALL, reader, publish)
         demand = set()
         check = 0
         while True:
