@@ -2,7 +2,7 @@
 
 An [Omarchy](https://omarchy.org) shell plugin (`sungrow.desk`) for real-time local monitoring of a **Sungrow SH series** hybrid inverter (e.g. SHx.0RS / SHx.0RT) and optional **SBS050-V11** battery packs via **read-only local Modbus TCP**.
 
-Fully local: no cloud connection, no external Python dependencies, and no separate system service to manage.
+Fully local: no cloud connection and no external Python dependencies.
 
 ---
 
