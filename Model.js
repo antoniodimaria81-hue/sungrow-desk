@@ -224,6 +224,15 @@ function formatBar(snapshot, nowSec) {
     return "PV " + fmtWatts(pv) + " · Home " + fmtWatts(load) + " · Bat " + pct + " " + batStr;
 }
 
+function formatBarVertical(snapshot, nowSec) {
+    var soc = freshVal(snapshot, "sg_battery_level", nowSec);
+    if (soc !== null && soc >= 0 && soc <= 100) {
+        return fmtNum(soc, 0) + "%";
+    }
+    var pv = freshVal(snapshot, "sg_total_dc_power", nowSec);
+    return pv !== null ? fmtNum(pv / 1000, 1) + "k" : "—";
+}
+
 function overallStatus(snapshot, nowSec) {
     if (snapshot && snapshot.error === "unconfigured") {
         return { ok: false, text: "Set inverter IP" };

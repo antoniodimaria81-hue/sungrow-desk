@@ -120,8 +120,8 @@ Ui.BarWidget {
         leaseProc.running = true
     }
 
-    implicitWidth: button.implicitWidth
-    implicitHeight: button.implicitHeight
+    implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+    implicitHeight: root.vertical ? button.implicitHeight : root.barSize
     onBarChanged: injectPanel()
     onFastLeaseActiveChanged: if (!fastLeaseActive) runLeaseCmd(["unlease"])
     onActiveTabChanged: if (fastLeaseActive) runLeaseCmd(["lease", activeTab])
@@ -248,9 +248,15 @@ Ui.BarWidget {
         id: button
         anchors.fill: parent
         bar: root.bar
-        text: (root.statusInfo.ok ? "" : "⚠ ") + Model.formatBar(root.snapshot, root.nowSec)
+        fontSize: root.vertical ? Commons.Style.font.caption : Commons.Style.font.body
+        horizontalMargin: root.vertical ? 2 : 8.5
+        text: root.vertical
+            ? ((root.statusInfo.ok ? "☀\n" : "⚠\n") + Model.formatBarVertical(root.snapshot, root.nowSec))
+            : ((root.statusInfo.ok ? "" : "⚠ ") + Model.formatBar(root.snapshot, root.nowSec))
         foreground: root.statusInfo.ok ? (root.bar ? root.bar.barForeground : Commons.Color.foreground) : Commons.Color.urgent
-        tooltipText: root.statusInfo.ok ? "Sungrow Desk · Click to open" : ("Sungrow Desk · " + root.statusInfo.text)
+        tooltipText: root.statusInfo.ok
+            ? (root.vertical ? ("Sungrow Desk · " + Model.formatBar(root.snapshot, root.nowSec)) : "Sungrow Desk · Click to open")
+            : ("Sungrow Desk · " + root.statusInfo.text)
         onPressed: function(b) {
             if (b === Qt.MiddleButton) root.refresh()
             else root.toggle()
