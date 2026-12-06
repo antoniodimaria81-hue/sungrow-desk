@@ -1,87 +1,87 @@
-# Sungrow Desk per Omarchy
+# Sungrow Desk for Omarchy
 
-Plugin per la barra di [Omarchy](https://omarchy.org) (Quickshell) e demone locale in Python per monitorare in tempo reale un inverter ibrido **Sungrow serie SH** (es. SHx.0RS / SHx.0RT) ed eventuali moduli batteria **SBS050-V11** tramite **Modbus TCP locale in sola lettura**.
+An [Omarchy](https://omarchy.org) (Quickshell) bar plugin and local Python collector for real-time monitoring of a **Sungrow SH series** hybrid inverter (e.g. SHx.0RS / SHx.0RT) and optional **SBS050-V11** battery packs via **read-only local Modbus TCP**.
 
-Nessun cloud, nessuna chiave API, nessuna dipendenza Python esterna: tutta la telemetria resta nella tua LAN.
-
----
-
-## Anteprima UI
-
-*(Screenshot generati con dati telemetrici dimostrativi.)*
-
-### Widget nella barra di Omarchy
-
-![Widget barra Omarchy](docs/screenshots/bar-widget.png)
-
-### Flussi di potenza
-
-![Scheda Flussi di potenza](docs/screenshots/01-flussi.png)
-
-### Altre schede del pannello
-
-| Batterie individuali | Produzione (MPPT) |
-| --- | --- |
-| ![Batterie individuali](docs/screenshots/02-batterie.png) | ![Produzione](docs/screenshots/03-produzione.png) |
-
-| Banco batterie | Rete e casa |
-| --- | --- |
-| ![Banco batterie](docs/screenshots/04-banco.png) | ![Rete e casa](docs/screenshots/05-rete.png) |
-
-| Energia (oggi / totale) | Tecnica |
-| --- | --- |
-| ![Energia](docs/screenshots/06-energia.png) | ![Tecnica](docs/screenshots/07-tecnica.png) |
-
-| Impostazioni (sola lettura) | |
-| --- | --- |
-| ![Impostazioni](docs/screenshots/08-impostazioni.png) | |
+No cloud, no API keys, no external Python dependencies: all telemetry stays on your LAN.
 
 ---
 
-## Come funziona
+## UI Preview
 
-L'applicazione è composta da due parti disaccoppiate tramite una cache JSON locale:
+*(Screenshots rendered using synthetic demo telemetry.)*
 
-1. **Collector Python (`collector/collector.py`)** gestito da un servizio `systemd --user`:
-   - Mantiene una singola connessione TCP persistente e serializzata verso il modulo **WiNet-S / WiNet-S2** (o porta LAN) dell'inverter sulla porta Modbus `502`.
-   - **Sola lettura garantita via codice**: invia esclusivamente richieste Modbus **FC03** (Holding Registers) e **FC04** (Input Registers), validando unit ID, lunghezza e intestazioni. Non esegue mai scritture sull'impianto.
-   - **Batching contiguo intelligente**: accorpa solo registri adiacenti e documentati (senza mai attraversare gap) fino al limite Modbus di 125 word; se il dispositivo rifiuta un blocco, lo isola automaticamente al ciclo successivo.
-   - **Polling a due velocità**: aggiorna i sensori richiesti in primo piano ogni `500 ms` (tramite lease brevi in `$XDG_RUNTIME_DIR/sungrow-desk`) e completa il resto del catalogo in background ogni `10 s`, con una pausa di `12 ms` tra le transazioni per non sovraccaricare il WiNet-S.
-   - Calcola i sensori derivati (potenze MPPT, flussi di carica/scarica, prelievo/immissione, energia consumata giornaliera e totale, decodifica stati inverter e modello) e scrive atomicamente lo snapshot in `~/.cache/sungrow-desk/live.json` (permessi `0600` in directory `0700`).
+### Omarchy Bar Widget
 
-2. **Plugin Omarchy (`plugin/`, ID `sungrow.desk`)**:
-   - **`BarWidget.qml`**: osserva `~/.cache/sungrow-desk/live.json` tramite `FileView` (con timer di refresh ogni `2 s`) e mostra in barra la sintesi live: `FV · Casa · Bat % potenza`. Segnala automaticamente dati scaduti o inverter irraggiungibile.
-   - **`Panel.qml` + `Model.js`**: pannello popout a 8 schede con schema grafico dei flussi di potenza (Canvas 2D), stato dei singoli moduli batteria SBS050, bilanci energetici giornalieri/totali, dettagli MPPT, rete/casa, diagnostica firmware e parametri EMS in sola lettura.
-   - **Scorciatoie da tastiera nel pannello**: `1`–`8` per cambiare scheda, `h` / `l` per scorrere le schede, `r` per forzare il refresh, `Esc` per chiudere.
+![Omarchy bar widget](docs/screenshots/bar-widget.png)
+
+### Power Flows
+
+![Power flows tab](docs/screenshots/01-flows.png)
+
+### Additional Panel Tabs
+
+| Individual Batteries | Production (MPPT) |
+| --- | --- |
+| ![Individual batteries](docs/screenshots/02-batteries.png) | ![Production](docs/screenshots/03-production.png) |
+
+| Battery Bank | Grid & Home |
+| --- | --- |
+| ![Battery bank](docs/screenshots/04-bank.png) | ![Grid and home](docs/screenshots/05-grid.png) |
+
+| Energy (Today / Total) | Technical |
+| --- | --- |
+| ![Energy](docs/screenshots/06-energy.png) | ![Technical](docs/screenshots/07-technical.png) |
+
+| Settings (Read-only) | |
+| --- | --- |
+| ![Settings](docs/screenshots/08-settings.png) | |
 
 ---
 
-## Architettura
+## How It Works
+
+The application consists of two components decoupled through a local JSON cache:
+
+1. **Python Collector (`collector/collector.py`)** managed by a `systemd --user` service:
+   - Maintains a single persistent, serialized TCP connection to the inverter's **WiNet-S / WiNet-S2** communication module (or LAN port) on Modbus TCP port `502`.
+   - **Enforced read-only scope**: only sends Modbus **FC03** (Holding Registers) and **FC04** (Input Registers) requests, validating unit ID, register count, and response headers. No write commands are implemented.
+   - **Contiguous register batching**: groups only adjacent documented registers (never spanning gaps) up to the 125-word Modbus limit; if the device rejects a block, it automatically isolates individual registers on the next cycle.
+   - **Dual-rate polling**: updates foreground sensors every `500 ms` (via short-lived demand leases in `$XDG_RUNTIME_DIR/sungrow-desk`) and sweeps the remaining catalog in the background every `10 s`, with a `12 ms` gap between serialized requests to avoid overloading the WiNet-S.
+   - Computes derived metrics (MPPT power, battery charge/discharge flows, grid import/export, daily and lifetime consumed energy, inverter state and device model enums) and atomically writes the snapshot to `~/.cache/sungrow-desk/live.json` (`0600` permissions inside a `0700` directory).
+
+2. **Omarchy Plugin (`plugin/`, ID `sungrow.desk`)**:
+   - **`BarWidget.qml`**: watches `~/.cache/sungrow-desk/live.json` via `FileView` (with a `2 s` fallback refresh timer) and displays a live bar summary: `PV · Home · Bat % power`. Automatically flags stale data or an unreachable inverter.
+   - **`Panel.qml` + `Model.js`**: 8-tab popout panel featuring a 2D Canvas power flow diagram, individual SBS050 battery pack cards, daily/lifetime energy balance, MPPT metrics, grid/home overview, firmware diagnostics, and read-only EMS settings.
+   - **Keyboard shortcuts in the panel**: `1`–`8` to jump to a tab, `h` / `l` to cycle tabs, `r` to refresh, `Esc` to close.
+
+---
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph LAN["Rete locale (LAN)"]
-        INV["Inverter Sungrow (serie SH)<br/>+ WiNet-S / WiNet-S2<br/>Modbus TCP :502"]
-        BAT["Moduli Batteria SBS050-V11<br/>(opzionali, FC04 reg. 10740)"]
+    subgraph LAN["Local Network (LAN)"]
+        INV["Sungrow Inverter (SH series)<br/>+ WiNet-S / WiNet-S2<br/>Modbus TCP :502"]
+        BAT["SBS050-V11 Battery Packs<br/>(optional, FC04 reg. 10740)"]
         BAT --- INV
     end
 
-    subgraph HOST["Host Linux con Omarchy"]
-        CFG["~/.config/sungrow-desk/config.env<br/>(IP, porta, Unit ID, SBS units · 0600)"]
+    subgraph HOST["Linux Host running Omarchy"]
+        CFG["~/.config/sungrow-desk/config.env<br/>(IP, port, Unit ID, SBS units · 0600)"]
 
         subgraph SVC["systemd --user · sungrow-desk.service"]
-            COL["collector.py<br/>Scheduler 500 ms / 10 s<br/>Batching contiguo"]
-            MOD["read_sensors.py + sbs.py<br/>Solo FC03 / FC04 (read-only)"]
-            DER["sungrow_derived.py<br/>Sensori calcolati & enum"]
+            COL["collector.py<br/>500 ms / 10 s Scheduler<br/>Contiguous batching"]
+            MOD["read_sensors.py + sbs.py<br/>FC03 / FC04 only (read-only)"]
+            DER["sungrow_derived.py<br/>Derived metrics & enums"]
             COL --> MOD
             MOD --> DER
         end
 
-        CACHE["~/.cache/sungrow-desk/live.json<br/>(scrittura atomica · 0600)"]
+        CACHE["~/.cache/sungrow-desk/live.json<br/>(atomic write · 0600)"]
 
         subgraph SHELL["omarchy-shell (Quickshell)"]
-            BAR["BarWidget.qml<br/>FileView + timer 2 s"]
-            PANEL["Panel.qml + Model.js<br/>Canvas flussi + 8 schede"]
+            BAR["BarWidget.qml<br/>FileView + 2 s timer"]
+            PANEL["Panel.qml + Model.js<br/>Flow Canvas + 8 tabs"]
             BAR --> PANEL
         end
     end
@@ -94,89 +94,89 @@ flowchart LR
 
 ---
 
-## Abilitare IP locale e Modbus TCP lato Sungrow
+## Enabling Static IP and Modbus TCP on Sungrow
 
-Per leggere i dati localmente, il modulo di comunicazione **WiNet-S / WiNet-S2** (o la porta Ethernet dell'inverter) deve avere un **IP fisso sulla LAN** e la porta **Modbus TCP 502** abilitata (spesso disabilitata di default sui firmware recenti).
+To poll telemetry locally, your **WiNet-S / WiNet-S2** module (or inverter Ethernet port) needs a **fixed LAN IP** and **Modbus TCP port 502** enabled (often disabled by default on recent firmware).
 
-> **Nota**: il PC con Omarchy e l'inverter devono trovarsi nella stessa rete locale (o su subnet instradate con porta TCP `502` aperta).
+> **Note**: Your Omarchy host and the inverter must be on the same local network (or routable subnets with TCP port `502` allowed).
 
-### 1. Accedere all'interfaccia web locale del WiNet-S / WiNet-S2
+### 1. Access the WiNet-S / WiNet-S2 Local Web Interface
 
-Puoi collegarti in uno di questi due modi:
+Connect using either method:
 
-- **Via LAN / router (se già connesso alla rete domestica):**
-  1. Trova l'IP attuale del modulo WiNet-S dalla tabella DHCP del tuo router (spesso compare con hostname tipo `espressif` o `WiNet-S`).
-  2. Apri nel browser `http://<IP_ATTUALE_WINET>`.
-- **Via hotspot diretto del dongle WiNet-S:**
-  1. Premi **3 volte rapidamente** il pulsante multifunzione sul modulo WiNet-S per attivare l'Access Point locale.
-  2. Dal telefono o PC collegati alla rete Wi-Fi temporanea `SG-WiNet-S...` (o usa l'app **iSolarCloud** -> *Supporto / Accesso locale* scansionando il QR sul dongle).
-  3. Apri nel browser `http://11.11.11.1` (su alcuni firmware `http://192.168.12.1`).
+- **Via LAN / router (if already connected to your home network):**
+  1. Look up the WiNet-S module's current IP address in your router's DHCP client list (often listed as `espressif` or `WiNet-S`).
+  2. Open `http://<CURRENT_WINET_IP>` in a browser.
+- **Via the WiNet-S local hotspot:**
+  1. Press the multifunction button on the WiNet-S dongle **3 times quickly** to enable its local Access Point.
+  2. Connect your phone or laptop to the temporary Wi-Fi network `SG-WiNet-S...` (or use the **iSolarCloud** app -> *Support / Local Access* by scanning the dongle's QR code).
+  3. Open `http://11.11.11.1` in your browser (on some firmware versions `http://192.168.12.1`).
 
-Effettua il login con l'account amministratore/installatore locale del modulo WiNet-S (le credenziali predefinite variano per versione firmware e regione; controlla il manuale del dongle o l'etichetta installatore se modificate).
+Sign in with the local admin/installer account of the WiNet-S module (default credentials vary by firmware and region; check your dongle manual or installer label if changed).
 
-### 2. Fissare l'indirizzo IP del modulo (LAN / Wi-Fi)
+### 2. Assign a Fixed LAN IP
 
-Hai due opzioni equivalenti:
+You have two equivalent options:
 
-- **Opzione consigliata — Prenotazione DHCP sul router:** assegna al MAC address del WiNet-S un IP fisso nella tabella DHCP del router. È più sicura perché non rischi di perdere l'accesso al modulo in caso di cambio subnet.
-- **Opzione alternativa — IP statico sul WiNet-S:**
-  1. Nell'interfaccia web del WiNet-S vai su **Impostazioni di rete** (*Network Settings* -> *Ethernet/LAN* o *WLAN*).
-  2. Passa da **DHCP** a **IP Statico** e inserisci IP, Subnet Mask, Gateway e DNS coerenti con la tua rete locale.
-  3. Salva e riconnettiti al nuovo indirizzo IP.
+- **Recommended — DHCP reservation on your router:** bind a static IP to the WiNet-S MAC address in your router's DHCP settings. This avoids locking yourself out of the dongle if your subnet changes.
+- **Alternative — Static IP on the WiNet-S:**
+  1. In the WiNet-S web interface, go to **Network Settings** (*Ethernet/LAN* or *WLAN*).
+  2. Switch from **DHCP** to **Static IP** and enter an IP, Subnet Mask, Gateway, and DNS matching your LAN.
+  3. Save and reconnect at the new IP address.
 
-### 3. Abilitare Modbus TCP (porta 502) e verificare lo Unit ID
+### 3. Enable Modbus TCP (Port 502) and Check Unit ID
 
-1. Nell'interfaccia web del WiNet-S apri **Sistema** (*System*) -> **Parametri porta** (*Port Parameters*) oppure **Configurazione inoltro / Trasferimento** (*Forwarding / Transfer Configuration*, il nome esatto dipende dalla versione firmware).
-2. Individua **Modbus TCP** / **Porta 502** e impostala su **Abilitato / Aperto** (*Enable*).
-   - *Alternativa via app iSolarCloud (con account installatore/O&M):* **Impostazioni** -> **Parametri di comunicazione** -> modulo comunicazione -> abilita **Modbus TCP (porta 502)**.
-3. **IP Whitelist (se presente sul firmware):** se il menu mostra un filtro per indirizzi IP autorizzati, aggiungi l'IP del tuo PC Linux oppure disattiva la restrizione se la LAN è fidata.
-4. **Annota il Modbus Unit ID (Slave ID):** controlla in **Dispositivi -> Elenco dispositivi** (*Device List*) l'indirizzo Modbus dell'inverter. Nella maggior parte degli impianti è **`1`**; in alcune configurazioni multi-dispositivo o RS485 può essere diverso (impostalo in `SUNGROW_UNIT_ID`).
-5. Salva le impostazioni.
+1. In the WiNet-S web interface, navigate to **System** -> **Port Parameters** (or **Forwarding / Transfer Configuration**, depending on firmware version).
+2. Find **Modbus TCP** / **Port 502** and set it to **Enable / Open**.
+   - *Alternative via the iSolarCloud app (with an installer/O&M account):* **Settings** -> **Communication Parameters** -> communication module -> enable **Modbus TCP (port 502)**.
+3. **IP Whitelist (if present on your firmware):** add your Linux host's LAN IP to the allowlist, or disable IP filtering if your local network is trusted.
+4. **Check the Modbus Unit ID (Slave ID):** open **Device -> Device List** in the WiNet-S UI and note the inverter's Modbus address. On most setups it is **`1`**; on some multi-device or RS485 setups it may differ (set it via `SUNGROW_UNIT_ID`).
+5. Save your changes.
 
-### 4. Verificare la raggiungibilità dalla macchina Linux
+### 4. Verify Connectivity from Linux
 
-Sostituisci `192.0.2.10` con l'IP reale del tuo inverter:
+Replace `192.0.2.10` with your inverter's real LAN IP:
 
 ```bash
-# Verifica che la porta TCP 502 risponda
+# Check that TCP port 502 is reachable
 nc -zv -w 3 192.0.2.10 502
 
-# Test di lettura di un singolo registro (modello inverter) senza scrivere nulla
+# Test reading two read-only registers (device code & DC power)
 SUNGROW_HOST=192.0.2.10 SUNGROW_UNIT_ID=1 \
   python3 collector/data/read_sensors.py sg_dev_code sg_total_dc_power
 ```
 
-Se il primo comando risponde `succeeded` ma il secondo restituisce un errore Modbus o timeout, verifica `SUNGROW_UNIT_ID` nell'interfaccia del WiNet-S.
+If `nc` succeeds but `read_sensors.py` times out or returns a Modbus exception, double-check `SUNGROW_UNIT_ID` in the WiNet-S device list.
 
 ---
 
-## Requisiti
+## Requirements
 
-- **Omarchy** con `omarchy-shell` (Quickshell)
-- **Python 3.10+** (solo libreria standard, nessun pacchetto pip richiesto)
-- **systemd** in modalità utente (`systemctl --user`)
+- **Omarchy** with `omarchy-shell` (Quickshell)
+- **Python 3.10+** (standard library only, zero pip packages required)
+- **systemd** user instance (`systemctl --user`)
 
 ---
 
-## Installazione
+## Installation
 
-### Installazione rapida
+### Quick Install
 
 ```bash
-git clone <URL_DEL_REPO> sungrow-desk
+git clone <REPO_URL> sungrow-desk
 cd sungrow-desk
 ./install.sh
 ```
 
-Lo script copia:
-- il collector in `~/.local/share/sungrow-desk/collector/`
-- il plugin Omarchy in `~/.config/omarchy/plugins/sungrow.desk/` (eseguendo `omarchy plugin validate`)
-- l'unità systemd in `~/.config/systemd/user/sungrow-desk.service`
-- un template di configurazione in `~/.config/sungrow-desk/config.env` (permessi `0600`, solo se non già presente)
+The installer copies:
+- the collector to `~/.local/share/sungrow-desk/collector/`
+- the Omarchy plugin to `~/.config/omarchy/plugins/sungrow.desk/` (validated via `omarchy plugin validate`)
+- the systemd user unit to `~/.config/systemd/user/sungrow-desk.service`
+- a starter config file to `~/.config/sungrow-desk/config.env` (`0600` permissions, only if it does not already exist)
 
-### Configurazione e avvio
+### Configuration & Startup
 
-1. Modifica `~/.config/sungrow-desk/config.env` inserendo i dati del tuo impianto:
+1. Edit `~/.config/sungrow-desk/config.env` with your inverter details:
 
    ```ini
    SUNGROW_HOST=192.0.2.10
@@ -185,41 +185,41 @@ Lo script copia:
    SUNGROW_SBS_UNITS=5,6,7,8
    ```
 
-   > Se non possiedi moduli batteria **SBS050-V11** (o ne hai un numero diverso), imposta `SUNGROW_SBS_UNITS=` vuoto oppure elenca solo gli Unit ID presenti (es. `5,6`).
+   > If you do not have **SBS050-V11** battery modules (or have a different count), set `SUNGROW_SBS_UNITS=` empty or list only your active Unit IDs (e.g. `5,6`).
 
-2. Avvia e abilita il servizio collector:
+2. Enable and start the collector service:
 
    ```bash
    systemctl --user enable --now sungrow-desk.service
    ```
 
-3. Ricarica i plugin Omarchy e attiva il widget nella barra:
+3. Rescan Omarchy plugins and enable the bar widget:
 
    ```bash
    omarchy-shell shell rescanPlugins
    omarchy plugin enable sungrow.desk --section right
    ```
 
-   *(In alternativa puoi posizionare il widget con `omarchy bar put sungrow.desk --section right`.)*
+   *(Alternatively, place it with `omarchy bar put sungrow.desk --section right`.)*
 
-### Verifica e diagnostica
+### Verification & Troubleshooting
 
 ```bash
-# Stato del demone collector
+# Check collector service status
 systemctl --user status sungrow-desk.service
 
-# Log in tempo reale (eventuali errori di rete/Modbus)
+# Stream logs (network / Modbus errors)
 journalctl --user -u sungrow-desk.service -f
 
-# Ispezione dello snapshot locale generato
+# Inspect the local live snapshot
 jq '{updated, keys: (.values | length), pv: .values.sg_total_dc_power, soc: .values.sg_battery_level}' \
   ~/.cache/sungrow-desk/live.json
 
-# Elenco completo dei registri letti dal collector
+# List all supported inverter registers
 python3 ~/.local/share/sungrow-desk/collector/data/read_sensors.py --list
 ```
 
-### Disinstallazione
+### Uninstall
 
 ```bash
 omarchy plugin disable sungrow.desk
@@ -228,55 +228,55 @@ rm -rf ~/.local/share/sungrow-desk \
        ~/.config/omarchy/plugins/sungrow.desk \
        ~/.config/systemd/user/sungrow-desk.service \
        ~/.cache/sungrow-desk
-# Opzionale: rimuovere anche la configurazione locale
+# Optional: remove local configuration
 # rm -rf ~/.config/sungrow-desk
 systemctl --user daemon-reload
 ```
 
 ---
 
-## Struttura del repository
+## Repository Structure
 
 ```text
 sungrow-desk/
-├── LICENSE                         # Licenza GNU GPL v2.0
+├── LICENSE                         # GNU GPL v2.0 license
 ├── README.md
-├── config.env.example              # Template configurazione (nessun IP reale)
-├── install.sh                      # Script di installazione utente
+├── config.env.example              # Configuration template (no real IPs)
+├── install.sh                      # User-level install script
 ├── docs/
-│   └── screenshots/                # Anteprime UI (dati dimostrativi)
+│   └── screenshots/                # UI previews (synthetic demo data)
 ├── systemd/
-│   └── sungrow-desk.service        # Servizio systemd --user
+│   └── sungrow-desk.service        # systemd --user service unit
 ├── collector/
-│   ├── collector.py                # Demone Modbus TCP + scheduler
-│   ├── demand.py                   # Lease sensori in primo piano (500 ms)
-│   ├── flow_model.py               # Catalogo e modello di presentazione cache
-│   ├── overviews.py                # Definizioni viste riassuntive
+│   ├── collector.py                # Modbus TCP daemon & dual-rate scheduler
+│   ├── demand.py                   # Foreground sensor leases (500 ms)
+│   ├── flow_model.py               # Catalog & cache presentation model
+│   ├── overviews.py                # Summary view definitions
 │   └── data/
-│       ├── config.py               # Caricamento env + ~/.config/sungrow-desk/config.env
-│       ├── read_sensors.py         # Client Modbus TCP read-only (FC03/FC04)
-│       ├── sbs.py                  # Lettura moduli batteria SBS050-V11 (FC04)
-│       ├── registers.json          # Mappa registri Sungrow
-│       ├── sungrow_derived.py      # Calcolo metriche derivate ed enum
-│       └── derived_metadata.json   # Metadati dipendenze metriche derivate
+│       ├── config.py               # Env + ~/.config/sungrow-desk/config.env loader
+│       ├── read_sensors.py         # Read-only Modbus TCP client (FC03/FC04)
+│       ├── sbs.py                  # SBS050-V11 battery pack reader (FC04)
+│       ├── registers.json          # Sungrow register map
+│       ├── sungrow_derived.py      # Derived metrics & enum decoders
+│       └── derived_metadata.json   # Derived metric dependency metadata
 └── plugin/
-    ├── manifest.json               # Manifest Omarchy plugin (id: sungrow.desk)
-    ├── BarWidget.qml               # Widget barra Omarchy + FileView
-    ├── Panel.qml                   # Pannello popout 8 schede + Canvas flussi
-    └── Model.js                    # Formattazione e modello UI pure JS
+    ├── manifest.json               # Omarchy plugin manifest (id: sungrow.desk)
+    ├── BarWidget.qml               # Omarchy bar widget & FileView watcher
+    ├── Panel.qml                   # 8-tab popout panel & power flow Canvas
+    └── Model.js                    # Pure JS formatting & UI presentation model
 ```
 
 ---
 
-## Sicurezza e privacy
+## Security & Privacy
 
-- **Solo lettura Modbus**: `read_sensors.py` accetta esclusivamente codici funzione `3` e `4`; `sbs.py` accetta esclusivamente codice funzione `4`. Nessun comando di scrittura è implementato.
-- **Permessi ristretti**: il servizio usa `UMask=0077` e `NoNewPrivileges=true`; cache (`~/.cache/sungrow-desk/live.json`) e configurazione (`~/.config/sungrow-desk/config.env`) sono leggibili solo dal proprietario.
-- **UI sicura in QML**: tutti gli elementi `Text` usano `textFormat: Text.PlainText` per evitare interpretazione di markup nei dati letti.
-- **Zero segreti nel repository**: l'IP locale dell'inverter risiede esclusivamente in `~/.config/sungrow-desk/config.env` (escluso da `.gitignore`).
+- **Read-only Modbus**: `read_sensors.py` only permits function codes `3` and `4`; `sbs.py` only permits function code `4`. No write operations exist in the codebase.
+- **Restricted permissions**: the systemd unit enforces `UMask=0077` and `NoNewPrivileges=true`; both `~/.cache/sungrow-desk/live.json` and `~/.config/sungrow-desk/config.env` are owner-readable only.
+- **Safe QML text rendering**: all `Text` elements enforce `textFormat: Text.PlainText` to prevent rich-text/markup injection from telemetry values.
+- **No secrets in git**: your inverter IP lives exclusively in `~/.config/sungrow-desk/config.env` (excluded via `.gitignore`).
 
 ---
 
-## Licenza
+## License
 
-Distribuito sotto licenza **GNU General Public License v2.0 (GPL-2.0)**. Vedi il file [LICENSE](LICENSE) per il testo completo.
+Distributed under the **GNU General Public License v2.0 (GPL-2.0)**. See [LICENSE](LICENSE) for the full text.

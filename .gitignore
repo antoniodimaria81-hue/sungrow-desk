@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Configurazione locale con IP reali
+# Local configuration with real IPs
 config.env
 .env
 *.local

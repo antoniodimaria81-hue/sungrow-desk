@@ -11,11 +11,11 @@ Ui.Panel {
 
     property var anchorItem: null
     property var hostWidget: null
-    property string currentTab: "flussi"
+    property string currentTab: "flows"
 
     readonly property var snap: hostWidget ? hostWidget.snapshot : ({})
     readonly property real nowSec: hostWidget ? hostWidget.nowSec : (Date.now() / 1000)
-    readonly property var statusInfo: hostWidget ? hostWidget.statusInfo : ({ ok: false, text: "In attesa" })
+    readonly property var statusInfo: hostWidget ? hostWidget.statusInfo : ({ ok: false, text: "Waiting" })
     readonly property var currentSpec: Model.OVERVIEW_SPECS[currentTab] || null
 
     readonly property color solarColor: "#e0af68"
@@ -44,7 +44,7 @@ Ui.Panel {
     function switchTabIndex(idx) {
         if (idx >= 0 && idx < Model.TABS.length) {
             currentTab = Model.TABS[idx].id
-            if (currentTab === "flussi") flowCanvas.requestPaint()
+            if (currentTab === "flows") flowCanvas.requestPaint()
         }
     }
 
@@ -58,7 +58,7 @@ Ui.Panel {
         }
     }
 
-    onSnapChanged: if (currentTab === "flussi") flowCanvas.requestPaint()
+    onSnapChanged: if (currentTab === "flows") flowCanvas.requestPaint()
 
     Ui.KeyboardPanel {
         id: panel
@@ -125,7 +125,7 @@ Ui.Panel {
 
                         Ui.Button {
                             text: "↻"
-                            tooltipText: "Aggiorna (R)"
+                            tooltipText: "Refresh (R)"
                             bordered: true
                             onClicked: if (root.hostWidget) root.hostWidget.refresh()
                         }
@@ -145,7 +145,7 @@ Ui.Panel {
                             selected: root.currentTab === modelData.id
                             onClicked: {
                                 root.currentTab = modelData.id
-                                if (modelData.id === "flussi") flowCanvas.requestPaint()
+                                if (modelData.id === "flows") flowCanvas.requestPaint()
                             }
                         }
                     }
@@ -153,10 +153,10 @@ Ui.Panel {
 
                 Ui.PanelSeparator { width: parent.width }
 
-                // TAB 1: FLUSSI
+                // TAB 1: FLOWS
                 Column {
                     width: parent.width
-                    visible: root.currentTab === "flussi"
+                    visible: root.currentTab === "flows"
                     spacing: Commons.Style.space(10)
 
                     Item {
@@ -275,7 +275,7 @@ Ui.Panel {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "FOTOVOLTAICO"; color: root.solarColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "SOLAR PV"; color: root.solarColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtWatts(root.val("sg_total_dc_power")); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.subtitle; font.bold: true; textFormat: Text.PlainText }
                             }
                         }
@@ -296,7 +296,7 @@ Ui.Panel {
                             }
                         }
 
-                        // Row 1 Left: Batteria
+                        // Row 1 Left: Battery
                         Ui.BorderSurface {
                             x: Commons.Style.space(48)
                             y: Commons.Style.space(96)
@@ -308,9 +308,9 @@ Ui.Panel {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "BATTERIA · " + (flowBoard.socVal !== null ? Model.fmtNum(flowBoard.socVal, 0) + "%" : "—"); color: flowBoard.batVal > 10 ? root.batDischargeColor : root.batChargeColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "BATTERY · " + (flowBoard.socVal !== null ? Model.fmtNum(flowBoard.socVal, 0) + "%" : "—"); color: flowBoard.batVal > 10 ? root.batDischargeColor : root.batChargeColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: flowBoard.batVal === 0 ? "0 W" : Model.fmtWatts(Math.abs(flowBoard.batVal)); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.subtitle; font.bold: true; textFormat: Text.PlainText }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: flowBoard.batVal > 10 ? "Scarica" : (flowBoard.batVal < -10 ? "Carica" : "In attesa"); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: flowBoard.batVal > 10 ? "Discharging" : (flowBoard.batVal < -10 ? "Charging" : "Idle"); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
                             }
                         }
 
@@ -331,7 +331,7 @@ Ui.Panel {
                             }
                         }
 
-                        // Row 1 Right: Rete
+                        // Row 1 Right: Grid
                         Ui.BorderSurface {
                             anchors.right: parent.right
                             y: Commons.Style.space(96)
@@ -343,13 +343,13 @@ Ui.Panel {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "RETE"; color: flowBoard.gridVal > 10 ? root.gridExportColor : root.gridImportColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "GRID"; color: flowBoard.gridVal > 10 ? root.gridExportColor : root.gridImportColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: flowBoard.gridVal === 0 ? "0 W" : Model.fmtWatts(Math.abs(flowBoard.gridVal)); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.subtitle; font.bold: true; textFormat: Text.PlainText }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: flowBoard.gridVal > 10 ? "Immissione" : (flowBoard.gridVal < -10 ? "Prelievo" : "In equilibrio"); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: flowBoard.gridVal > 10 ? "Exporting" : (flowBoard.gridVal < -10 ? "Importing" : "Balanced"); color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; textFormat: Text.PlainText }
                             }
                         }
 
-                        // Row 2 Center: Casa
+                        // Row 2 Center: Home
                         Ui.BorderSurface {
                             x: flowBoard.width * 0.54 - width / 2
                             y: Commons.Style.space(204)
@@ -361,7 +361,7 @@ Ui.Panel {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CASA"; color: root.houseColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "HOME"; color: root.houseColor; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: Model.fmtWatts(root.val("sg_load_power")); color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.subtitle; font.bold: true; textFormat: Text.PlainText }
                             }
                         }
@@ -428,9 +428,9 @@ Ui.Panel {
                         spacing: Commons.Style.space(8)
                         Repeater {
                             model: [
-                                { label: "Produzione oggi", key: "sg_daily_pv_generation", energy: true },
-                                { label: "Livello batteria", key: "sg_battery_level", energy: false },
-                                { label: "Frequenza rete", key: "sg_grid_frequency", energy: false }
+                                { label: "Today's PV", key: "sg_daily_pv_generation", energy: true },
+                                { label: "Battery level", key: "sg_battery_level", energy: false },
+                                { label: "Grid frequency", key: "sg_grid_frequency", energy: false }
                             ]
                             Ui.BorderSurface {
                                 required property var modelData
@@ -466,13 +466,13 @@ Ui.Panel {
                     }
                 }
 
-                // TAB 2: BATTERIE INDIVIDUALI
+                // TAB 2: INDIVIDUAL BATTERIES
                 Grid {
                     width: parent.width
                     columns: 2
                     columnSpacing: Commons.Style.space(8)
                     rowSpacing: Commons.Style.space(8)
-                    visible: root.currentTab === "batterie"
+                    visible: root.currentTab === "batteries"
 
                     Repeater {
                         model: Model.MODULES
@@ -506,7 +506,7 @@ Ui.Panel {
                                     Text {
                                         anchors.left: parent.left
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "Batteria " + (modCard.modelData - 4)
+                                        text: "Battery " + (modCard.modelData - 4)
                                         color: Commons.Color.accent
                                         font.family: Commons.Style.font.family
                                         font.pixelSize: Commons.Style.font.body
@@ -546,16 +546,16 @@ Ui.Panel {
                                     columns: 2
                                     rowSpacing: Commons.Style.space(3)
 
-                                    Text { text: "Tensione"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
+                                    Text { text: "Voltage"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
                                     Text { width: modCol.width * 0.5; horizontalAlignment: Text.AlignRight; text: modCard.volt !== null ? Model.fmtNum(modCard.volt, 1) + " V" : "—"; color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
 
-                                    Text { text: "Corrente"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
+                                    Text { text: "Current"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
                                     Text { width: modCol.width * 0.5; horizontalAlignment: Text.AlignRight; text: modCard.curr !== null ? Model.fmtNum(modCard.curr, 1) + " A" : "—"; color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
 
-                                    Text { text: "Temperatura"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
+                                    Text { text: "Temperature"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
                                     Text { width: modCol.width * 0.5; horizontalAlignment: Text.AlignRight; text: modCard.temp !== null ? Model.fmtNum(modCard.temp, 1) + " °C" : "—"; color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
 
-                                    Text { text: "Salute (SoH)"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
+                                    Text { text: "Health (SoH)"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
                                     Text { width: modCol.width * 0.5; horizontalAlignment: Text.AlignRight; text: modCard.soh !== null ? Model.fmtNum(modCard.soh, 0) + "%" : "—"; color: Commons.Color.foreground; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.bodySmall; textFormat: Text.PlainText }
                                 }
                             }
@@ -563,11 +563,11 @@ Ui.Panel {
                     }
                 }
 
-                // TAB 3: ENERGIA
+                // TAB 3: ENERGY
                 Ui.BorderSurface {
                     width: parent.width
                     height: energyCol.implicitHeight + Commons.Style.space(16)
-                    visible: root.currentTab === "energia"
+                    visible: root.currentTab === "energy"
                     radius: Commons.Style.cornerRadius
                     color: Commons.Style.normalFillFor(Commons.Color.foreground, Commons.Color.accent)
                     borderSpec: Commons.Border.controlSpec("normal", Commons.Color.foreground, Commons.Color.accent)
@@ -582,9 +582,9 @@ Ui.Panel {
 
                         Row {
                             width: parent.width
-                            Text { width: parent.width * 0.52; text: "BILANCIO ENERGETICO"; color: Commons.Color.accent; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
-                            Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: "OGGI"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
-                            Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: "TOTALE"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                            Text { width: parent.width * 0.52; text: "ENERGY BALANCE"; color: Commons.Color.accent; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                            Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: "TODAY"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
+                            Text { width: parent.width * 0.24; horizontalAlignment: Text.AlignRight; text: "TOTAL"; color: Commons.Color.muted; font.family: Commons.Style.font.family; font.pixelSize: Commons.Style.font.caption; font.bold: true; textFormat: Text.PlainText }
                         }
 
                         Ui.PanelSeparator { width: parent.width }

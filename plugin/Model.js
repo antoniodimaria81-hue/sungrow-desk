@@ -10,21 +10,21 @@ var LEGS = {
 var MODULES = [5, 6, 7, 8];
 
 var EMS_MODES = {
-    0: "Autoconsumo",
-    2: "Modalità forzata",
-    3: "EMS esterno",
+    0: "Self-consumption",
+    2: "Forced mode",
+    3: "External EMS",
     4: "VPP"
 };
 
 var TABS = [
-    { id: "flussi", label: "Flussi", title: "Flussi di potenza" },
-    { id: "batterie", label: "Batterie", title: "Batterie individuali" },
-    { id: "produzione", label: "Produzione", title: "Produzione" },
-    { id: "banco", label: "Banco", title: "Banco batterie" },
-    { id: "rete", label: "Rete e casa", title: "Rete e casa" },
-    { id: "energia", label: "Energia", title: "Energia" },
-    { id: "tecnica", label: "Tecnica", title: "Tecnica" },
-    { id: "impostazioni", label: "Impostazioni", title: "Impostazioni" }
+    { id: "flows", label: "Flows", title: "Power flows" },
+    { id: "batteries", label: "Batteries", title: "Individual batteries" },
+    { id: "production", label: "Production", title: "Production" },
+    { id: "bank", label: "Bank", title: "Battery bank" },
+    { id: "grid", label: "Grid & Home", title: "Grid & Home" },
+    { id: "energy", label: "Energy", title: "Energy" },
+    { id: "technical", label: "Technical", title: "Technical" },
+    { id: "settings", label: "Settings", title: "Settings" }
 ];
 
 var UNITS = {
@@ -61,117 +61,117 @@ var UNITS = {
 };
 
 var OVERVIEW_SPECS = {
-    produzione: {
-        heading: "CAMPO FOTOVOLTAICO",
+    production: {
+        heading: "PV ARRAY",
         primary: "sg_total_dc_power",
-        caption: "Potenza in continua",
+        caption: "Total DC power",
         cards: [
             {
                 title: "MPPT 1",
                 fields: [
-                    { label: "Potenza", key: "sg_mppt1_power" },
-                    { label: "Tensione", key: "sg_mppt1_voltage" },
-                    { label: "Corrente", key: "sg_mppt1_current" }
+                    { label: "Power", key: "sg_mppt1_power" },
+                    { label: "Voltage", key: "sg_mppt1_voltage" },
+                    { label: "Current", key: "sg_mppt1_current" }
                 ]
             },
             {
                 title: "MPPT 2",
                 fields: [
-                    { label: "Potenza", key: "sg_mppt2_power" },
-                    { label: "Tensione", key: "sg_mppt2_voltage" },
-                    { label: "Corrente", key: "sg_mppt2_current" }
+                    { label: "Power", key: "sg_mppt2_power" },
+                    { label: "Voltage", key: "sg_mppt2_voltage" },
+                    { label: "Current", key: "sg_mppt2_current" }
                 ]
             }
         ]
     },
-    banco: {
-        heading: "ACCUMULO",
+    bank: {
+        heading: "STORAGE",
         primary: "sg_battery_level",
-        caption: "Carica riportata dall'inverter",
+        caption: "State of charge reported by inverter",
         cards: [
             {
-                title: "Stato del banco",
+                title: "Bank status",
                 fields: [
-                    { label: "Capacità", key: "uid_battery_capacity_high_precision" },
-                    { label: "Salute", key: "sg_battery_state_of_health" },
-                    { label: "Temperatura", key: "sg_battery_temperature" }
+                    { label: "Capacity", key: "uid_battery_capacity_high_precision" },
+                    { label: "Health", key: "sg_battery_state_of_health" },
+                    { label: "Temperature", key: "sg_battery_temperature" }
                 ]
             },
             {
-                title: "Scambio elettrico",
+                title: "Electrical exchange",
                 fields: [
-                    { label: "Potenza netta", key: "sg_battery_power" },
-                    { label: "Tensione", key: "sg_battery_voltage" },
-                    { label: "Corrente", key: "sg_battery_current" }
+                    { label: "Net power", key: "sg_battery_power" },
+                    { label: "Voltage", key: "sg_battery_voltage" },
+                    { label: "Current", key: "sg_battery_current" }
                 ]
             }
         ]
     },
-    rete: {
-        heading: "CONSUMO ISTANTANEO",
+    grid: {
+        heading: "INSTANTANEOUS LOAD",
         primary: "sg_load_power",
-        caption: "Potenza dei carichi",
+        caption: "Home load power",
         cards: [
             {
-                title: "Scambio con la rete",
+                title: "Grid exchange",
                 fields: [
-                    { label: "Prelievo", key: "sg_import_power" },
-                    { label: "Immissione", key: "sg_export_power" },
-                    { label: "Contatore", key: "sg_meter_active_power" }
+                    { label: "Import", key: "sg_import_power" },
+                    { label: "Export", key: "sg_export_power" },
+                    { label: "Meter", key: "sg_meter_active_power" }
                 ]
             },
             {
-                title: "Qualità della rete",
+                title: "Grid quality",
                 fields: [
-                    { label: "Tensione", key: "sg_phase_a_voltage" },
-                    { label: "Frequenza", key: "sg_grid_frequency" },
-                    { label: "Fattore di potenza", key: "sg_power_factor" }
+                    { label: "Voltage", key: "sg_phase_a_voltage" },
+                    { label: "Frequency", key: "sg_grid_frequency" },
+                    { label: "Power factor", key: "sg_power_factor" }
                 ]
             }
         ]
     },
-    tecnica: {
-        heading: "IDENTITÀ INVERTER",
+    technical: {
+        heading: "INVERTER IDENTITY",
         primary: "sg_device_type",
-        caption: "Modello rilevato",
+        caption: "Detected model",
         cards: [
             {
-                title: "Funzionamento",
+                title: "Operation",
                 fields: [
-                    { label: "Stato", key: "sg_inverter_state" },
-                    { label: "Temperatura", key: "sg_inverter_temperature" },
-                    { label: "Potenza nominale", key: "sg_inverter_rated_output" }
+                    { label: "State", key: "sg_inverter_state" },
+                    { label: "Temperature", key: "sg_inverter_temperature" },
+                    { label: "Rated output", key: "sg_inverter_rated_output" }
                 ]
             },
             {
-                title: "Versioni installate",
+                title: "Installed versions",
                 fields: [
                     { label: "Inverter", key: "sg_inverter_firmware_version" },
-                    { label: "Comunicazione", key: "sg_communication_module_firmware_version" },
-                    { label: "Protocollo", key: "sg_protocol_version" }
+                    { label: "Communication", key: "sg_communication_module_firmware_version" },
+                    { label: "Protocol", key: "sg_protocol_version" }
                 ]
             }
         ]
     },
-    impostazioni: {
-        heading: "GESTIONE ENERGETICA",
+    settings: {
+        heading: "ENERGY MANAGEMENT",
         primary: "sg_ems_mode_selection_raw",
-        caption: "Modalità EMS · sola lettura",
+        caption: "EMS mode · read-only",
         cards: [
             {
-                title: "Finestra di carica",
+                title: "Charge window",
                 fields: [
-                    { label: "Minimo", key: "uid_sg_battery_min_soc" },
-                    { label: "Massimo", key: "uid_sg_battery_max_soc" },
-                    { label: "Riserva backup", key: "sg_battery_reserved_soc_for_backup" }
+                    { label: "Minimum", key: "uid_sg_battery_min_soc" },
+                    { label: "Maximum", key: "uid_sg_battery_max_soc" },
+                    { label: "Backup reserve", key: "sg_battery_reserved_soc_for_backup" }
                 ]
             },
             {
-                title: "Limiti di potenza",
+                title: "Power limits",
                 fields: [
-                    { label: "Carica", key: "sg_battery_max_charge_power" },
-                    { label: "Scarica", key: "sg_battery_max_discharge_power" },
-                    { label: "Immissione", key: "sg_export_power_limit" }
+                    { label: "Charge", key: "sg_battery_max_charge_power" },
+                    { label: "Discharge", key: "sg_battery_max_discharge_power" },
+                    { label: "Export limit", key: "sg_export_power_limit" }
                 ]
             }
         ]
@@ -179,15 +179,15 @@ var OVERVIEW_SPECS = {
 };
 
 var ENERGY_ROWS = [
-    { label: "Produzione fotovoltaica", daily: "sg_daily_pv_generation", total: "sg_total_pv_generation" },
-    { label: "Consumo diretto", daily: "sg_daily_direct_energy_consumption", total: "sg_total_direct_energy_consumption" },
-    { label: "Energia consumata", daily: "sg_daily_consumed_energy", total: "sg_total_consumed_energy" },
-    { label: "Carica batteria", daily: "sg_daily_battery_charge", total: "sg_total_battery_charge" },
-    { label: "Carica da FV", daily: "sg_daily_battery_charge_from_pv", total: "sg_total_battery_charge_from_pv" },
-    { label: "Scarica batteria", daily: "sg_daily_battery_discharge", total: "sg_total_battery_discharge" },
-    { label: "Immessa in rete", daily: "sg_daily_exported_energy", total: "sg_total_exported_energy" },
-    { label: "Immissione da FV", daily: "sg_daily_exported_energy_from_PV", total: "sg_total_exported_energy_from_pv" },
-    { label: "Prelevata da rete", daily: "sg_daily_imported_energy", total: "sg_total_imported_energy" }
+    { label: "PV generation", daily: "sg_daily_pv_generation", total: "sg_total_pv_generation" },
+    { label: "Direct consumption", daily: "sg_daily_direct_energy_consumption", total: "sg_total_direct_energy_consumption" },
+    { label: "Total consumed", daily: "sg_daily_consumed_energy", total: "sg_total_consumed_energy" },
+    { label: "Battery charge", daily: "sg_daily_battery_charge", total: "sg_total_battery_charge" },
+    { label: "Battery charge from PV", daily: "sg_daily_battery_charge_from_pv", total: "sg_total_battery_charge_from_pv" },
+    { label: "Battery discharge", daily: "sg_daily_battery_discharge", total: "sg_total_battery_discharge" },
+    { label: "Exported to grid", daily: "sg_daily_exported_energy", total: "sg_total_exported_energy" },
+    { label: "Exported from PV", daily: "sg_daily_exported_energy_from_PV", total: "sg_total_exported_energy_from_pv" },
+    { label: "Imported from grid", daily: "sg_daily_imported_energy", total: "sg_total_imported_energy" }
 ];
 
 function isFiniteNum(v) {
@@ -235,8 +235,7 @@ function anyVal(snapshot, key, nowSec) {
 
 function fmtNum(v, decimals) {
     if (!isFiniteNum(v)) return "—";
-    var s = decimals === 0 ? String(Math.round(v)) : v.toFixed(decimals);
-    return s.replace(".", ",");
+    return decimals === 0 ? String(Math.round(v)) : v.toFixed(decimals);
 }
 
 function fmtWatts(v) {
@@ -248,9 +247,9 @@ function fmtWatts(v) {
 function fmtValue(key, v) {
     if (v === null || v === undefined) return "—";
     if (key === "sg_ems_mode_selection_raw" && isFiniteNum(v)) {
-        return EMS_MODES[Math.round(v)] || ("Codice " + Math.round(v));
+        return EMS_MODES[Math.round(v)] || ("Code " + Math.round(v));
     }
-    if (typeof v === "boolean") return v ? "Sì" : "No";
+    if (typeof v === "boolean") return v ? "Yes" : "No";
     if (typeof v === "string") return v.trim() || "—";
     if (!isFiniteNum(v)) return "—";
     var unit = UNITS[key] !== undefined ? UNITS[key] : "";
@@ -280,20 +279,19 @@ function formatBar(snapshot, nowSec) {
         var dir = bat < -5 ? "↓" : (bat > 5 ? "↑" : "");
         batStr = dir + fmtWatts(Math.abs(bat));
     }
-    return "FV " + fmtWatts(pv) + " · Casa " + fmtWatts(load) + " · Bat " + pct + " " + batStr;
+    return "PV " + fmtWatts(pv) + " · Home " + fmtWatts(load) + " · Bat " + pct + " " + batStr;
 }
 
 function overallStatus(snapshot, nowSec) {
     if (!snapshot || !snapshot.updated) {
-        return { ok: false, text: "In attesa della prima lettura" };
+        return { ok: false, text: "Waiting for first reading" };
     }
     var keys = snapshot.values ? Object.keys(snapshot.values) : [];
     if (keys.length === 0) {
-        return { ok: false, text: "Inverter non raggiungibile" };
+        return { ok: false, text: "Inverter unreachable" };
     }
     if (!isFresh(snapshot.updated, nowSec, 60)) {
-        return { ok: false, text: "Dato scaduto" };
+        return { ok: false, text: "Stale data" };
     }
-    return { ok: true, text: "Aggiornato" };
+    return { ok: true, text: "Updated" };
 }
-

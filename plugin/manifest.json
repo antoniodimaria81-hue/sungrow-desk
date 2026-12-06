@@ -4,7 +4,7 @@
   "name": "Sungrow Desk",
   "version": "1.0.0",
   "author": "sungrow-desk",
-  "description": "Telemetria locale Modbus TCP in sola lettura per inverter Sungrow serie SH e accumulo SBS050.",
+  "description": "Read-only local Modbus TCP telemetry for Sungrow SH series inverters and SBS050 battery packs.",
   "kinds": [
     "bar-widget"
   ],

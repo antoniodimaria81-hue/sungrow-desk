@@ -57,7 +57,7 @@ if __name__ == '__main__':
     if not keys or any(k not in catalog for k in keys):
         sys.exit('Use --list or provide listed sensor IDs')
     if not HOST[0]:
-        sys.exit('SUNGROW_HOST non configurato. Imposta SUNGROW_HOST o ~/.config/sungrow-desk/config.env.')
+        sys.exit('SUNGROW_HOST is not configured. Set SUNGROW_HOST or ~/.config/sungrow-desk/config.env.')
     failed = False
     with socket.create_connection(HOST, 5) as s, s.makefile('rb') as f:
         s.settimeout(10)

@@ -152,7 +152,7 @@ class Scheduler:
 
 def main():
     if not HOST[0]:
-        sys.exit('SUNGROW_HOST non configurato. Crea ~/.config/sungrow-desk/config.env (vedi config.env.example).')
+        sys.exit('SUNGROW_HOST is not configured. Create ~/.config/sungrow-desk/config.env (see config.env.example).')
     os.umask(0o077)
     last = {}
     reader = Reader(last)

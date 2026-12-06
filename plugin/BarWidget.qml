@@ -90,7 +90,7 @@ Ui.BarWidget {
         bar: root.bar
         text: (root.statusInfo.ok ? "" : "⚠ ") + Model.formatBar(root.snapshot, root.nowSec)
         foreground: root.statusInfo.ok ? (root.bar ? root.bar.barForeground : Commons.Color.foreground) : Commons.Color.urgent
-        tooltipText: root.statusInfo.ok ? "Sungrow Desk · Clicca per aprire" : ("Sungrow Desk · " + root.statusInfo.text)
+        tooltipText: root.statusInfo.ok ? "Sungrow Desk · Click to open" : ("Sungrow Desk · " + root.statusInfo.text)
         onPressed: function(b) {
             if (b === Qt.MiddleButton) root.refresh()
             else root.toggle()

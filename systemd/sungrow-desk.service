@@ -1,5 +1,5 @@
 [Unit]
-Description=Sungrow Desk — telemetria Modbus locale in sola lettura
+Description=Sungrow Desk — read-only local Modbus TCP telemetry
 After=network-online.target
 Wants=network-online.target
 
