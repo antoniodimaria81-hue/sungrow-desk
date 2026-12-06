@@ -1,5 +1,7 @@
 // Pure JS presentation model for Sungrow Desk (Omarchy / Quickshell)
 
+var VERSION = "1.0";
+
 var LEGS = {
     sg_total_dc_power: 1,
     sg_battery_power: 1,
@@ -376,4 +378,13 @@ function energyView(snapshot, nowSec, period) {
         pvSplit: makeMix(direct, batChargePv, gridExportPv, "Home", "Bat", "Grid"),
         homeSplit: makeMix(direct, batDischarge, gridImport, "PV", "Bat", "Grid")
     };
+}
+
+function formatUpdatedStatus(statusInfo, snapshot, nowSec) {
+    var base = statusInfo && statusInfo.text ? statusInfo.text : "Waiting";
+    if (snapshot && isFiniteNum(snapshot.updated) && snapshot.updated > 0 && isFiniteNum(nowSec)) {
+        var sec = Math.max(0, Math.floor(nowSec - snapshot.updated));
+        return base + " · " + sec + "s ago";
+    }
+    return base;
 }

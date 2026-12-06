@@ -10,6 +10,7 @@ Ui.BarWidget {
     moduleName: "sungrow.desk"
 
     property var snapshot: ({})
+    property string appVersion: Model.VERSION
     property real nowSec: Date.now() / 1000
     readonly property var statusInfo: Model.overallStatus(snapshot, nowSec)
     readonly property bool opened: panelLoader.item ? panelLoader.item.opened : false
@@ -19,7 +20,10 @@ Ui.BarWidget {
         nowSec = Date.now() / 1000
         liveFile.reload()
     }
-    function open() { if (panelLoader.item) panelLoader.item.open() }
+    function open() {
+        refresh()
+        if (panelLoader.item) panelLoader.item.open()
+    }
     function close() { if (panelLoader.item) panelLoader.item.close() }
     function toggle() { if (panelLoader.item) panelLoader.item.toggle() }
     function closeForPopoutSwitch() { if (panelLoader.item) panelLoader.item.closeForPopoutSwitch() }
@@ -42,7 +46,24 @@ Ui.BarWidget {
     implicitWidth: button.implicitWidth
     implicitHeight: button.implicitHeight
     onBarChanged: injectPanel()
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        manifestFile.reload()
+        refresh()
+    }
+
+    FileView {
+        id: manifestFile
+        path: decodeURIComponent(String(Qt.resolvedUrl("manifest.json")).replace(/^file:\/\//, ""))
+        printErrors: false
+        onLoaded: {
+            try {
+                var m = JSON.parse(text())
+                if (m && typeof m.version === "string" && m.version.trim()) {
+                    root.appVersion = m.version.trim()
+                }
+            } catch (e) {}
+        }
+    }
 
     FileView {
         id: liveFile
@@ -55,7 +76,7 @@ Ui.BarWidget {
     }
 
     Timer {
-        interval: 2000
+        interval: root.opened ? 1000 : 2000
         running: true
         repeat: true
         onTriggered: root.refresh()
@@ -75,6 +96,7 @@ Ui.BarWidget {
         function toggle(): void { root.toggle() }
         function status(): string {
             return JSON.stringify({
+                version: root.appVersion,
                 ok: root.statusInfo.ok,
                 status: root.statusInfo.text,
                 updated: root.snapshot.updated || 0,

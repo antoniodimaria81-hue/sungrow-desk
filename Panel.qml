@@ -15,6 +15,7 @@ Ui.Panel {
     property string energyPeriod: "daily"
 
     readonly property var snap: hostWidget ? hostWidget.snapshot : ({})
+    readonly property string appVersion: (hostWidget && hostWidget.appVersion) ? hostWidget.appVersion : Model.VERSION
     readonly property real nowSec: hostWidget ? hostWidget.nowSec : (Date.now() / 1000)
     readonly property var statusInfo: hostWidget ? hostWidget.statusInfo : ({ ok: false, text: "Waiting" })
     readonly property var currentSpec: Model.OVERVIEW_SPECS[currentTab] || null
@@ -143,12 +144,22 @@ Ui.Panel {
                             textFormat: Text.PlainText
                         }
 
-                        Text {
-                            text: root.statusInfo.text + (root.snap && root.snap.updated ? " · " + Qt.formatDateTime(new Date(root.snap.updated * 1000), "HH:mm:ss") : "")
-                            color: root.statusInfo.ok ? Commons.Color.muted : Commons.Color.urgent
-                            font.family: Commons.Style.font.family
-                            font.pixelSize: Commons.Style.font.bodySmall
-                            textFormat: Text.PlainText
+                        Row {
+                            spacing: 0
+                            Text {
+                                text: "v" + root.appVersion + " · "
+                                color: Commons.Color.muted
+                                font.family: Commons.Style.font.family
+                                font.pixelSize: Commons.Style.font.bodySmall
+                                textFormat: Text.PlainText
+                            }
+                            Text {
+                                text: Model.formatUpdatedStatus(root.statusInfo, root.snap, root.nowSec)
+                                color: root.statusInfo.ok ? Commons.Color.muted : Commons.Color.urgent
+                                font.family: Commons.Style.font.family
+                                font.pixelSize: Commons.Style.font.bodySmall
+                                textFormat: Text.PlainText
+                            }
                         }
                     }
 

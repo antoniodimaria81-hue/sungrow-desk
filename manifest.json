@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "sungrow.desk",
   "name": "Sungrow Desk",
-  "version": "1.0.0",
+  "version": "1.0",
   "author": "sungrow-desk",
   "description": "Read-only local Modbus TCP telemetry for Sungrow SH series inverters and SBS050 battery packs.",
   "kinds": [
