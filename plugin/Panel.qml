@@ -179,7 +179,7 @@ Ui.Panel {
                                 var ctx = getContext("2d")
                                 ctx.clearRect(0, 0, width, height)
 
-                                // Center column X (aligned with PV, Hub, Casa)
+                                // Center column X (aligned with PV, Hub, Home)
                                 var cx = width * 0.54
                                 var pvBottomY = Commons.Style.space(52)
                                 var hubY = Commons.Style.space(128)
@@ -247,7 +247,7 @@ Ui.Panel {
                             }
                         }
 
-                        // Row 0: MPPT 1 + Fotovoltaico + MPPT 2
+                        // Row 0: MPPT 1 + Solar PV + MPPT 2
                         Ui.BorderSurface {
                             x: flowBoard.width * 0.54 - Commons.Style.space(182)
                             y: Commons.Style.space(4)
