@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import time
 
-PANEL = frozenset(('sg_total_dc_power','sg_load_power','sg_battery_power','sg_battery_level'))
+PANEL = frozenset(('sg_total_dc_power', 'sg_load_power', 'sg_battery_power'))
 ROOT = Path(os.environ.get('XDG_RUNTIME_DIR') or Path.home()/'.cache') / 'sungrow-desk'
 LEASE = 5.0
 

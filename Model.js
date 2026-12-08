@@ -18,7 +18,7 @@ var EMS_MODES = {
 
 var TABS = [
     { id: "flows", label: "Flows", title: "Power flows" },
-    { id: "history", label: "24h", title: "Last 24 hours" },
+    { id: "history", label: "History", title: "History" },
     { id: "batt", label: "Batt", title: "Individual batteries" },
     { id: "prod", label: "Prod", title: "Production" },
     { id: "bank", label: "Bank", title: "Battery bank" },

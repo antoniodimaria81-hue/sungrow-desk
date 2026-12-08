@@ -19,6 +19,8 @@ Item {
     property var pendingCommand: null
     property bool unconfigured: false
     property string lastConfigText: ""
+    property bool configReady: false
+    property string lastLiveText: ""
 
     property string lastAlertedState: ""
     property int offGridState: -1
@@ -85,7 +87,7 @@ Item {
     }
 
     function applyCollectorState() {
-        if (destroying) return
+        if (destroying || !configReady) return
         retryTimer.stop()
         const cmd = ["/usr/bin/python3", "-B", root.collectorPath].concat(JSON.parse(root.desiredArgsJson))
         if (collector.running) {
@@ -114,7 +116,7 @@ Item {
     }
 
     function evaluateNotifications(rawText) {
-        if (destroying || !rawText || !rawText.trim()) return
+        if (destroying || !configReady || !rawText || !rawText.trim()) return
         let snap = null
         try {
             snap = JSON.parse(rawText)
@@ -199,11 +201,23 @@ Item {
         path: root.configEnvPath
         watchChanges: true
         printErrors: false
-        onLoaded: root.onConfigEnvLoaded(text())
+        onLoaded: {
+            root.onConfigEnvLoaded(text())
+            if (!root.configReady) {
+                root.configReady = true
+                reconcileTimer.restart()
+                if (root.lastLiveText) root.evaluateNotifications(root.lastLiveText)
+            }
+        }
         onFileChanged: reload()
         onLoadFailed: {
             if (root.lastConfigText !== "") {
                 root.lastConfigText = ""
+            }
+            if (!root.configReady) {
+                root.configReady = true
+                reconcileTimer.restart()
+                if (root.lastLiveText) root.evaluateNotifications(root.lastLiveText)
             }
         }
     }
@@ -213,7 +227,10 @@ Item {
         path: root.liveCachePath
         watchChanges: true
         printErrors: false
-        onLoaded: root.evaluateNotifications(text())
+        onLoaded: {
+            root.lastLiveText = text()
+            root.evaluateNotifications(root.lastLiveText)
+        }
         onFileChanged: reload()
     }
 
@@ -273,7 +290,6 @@ Item {
     Component.onCompleted: {
         configEnvFile.reload()
         liveWatch.reload()
-        reconcileTimer.restart()
     }
 
     Component.onDestruction: {

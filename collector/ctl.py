@@ -13,14 +13,13 @@ _HOST_RE = re.compile(r'^[A-Za-z0-9.:_-]{0,253}$')
 def _tab_keys(tab: str) -> frozenset[str]:
     packs = {f'sbs_{u}' for u in SBS_UNITS}
     mapping = {
-        'flows': PANEL | {'sg_mppt1_power', 'sg_mppt2_power', 'sg_battery_export_power_raw', 'sg_phase_a_voltage', 'sg_grid_frequency', 'sg_inverter_temperature'} | packs,
+        'flows': PANEL | {'sg_mppt1_power', 'sg_mppt2_power', 'sg_battery_export_power_raw', 'sg_phase_a_voltage', 'sg_grid_frequency'} | packs,
         'batt': PANEL | packs,
         'prod': PANEL | {'sg_mppt1_power', 'sg_mppt2_power'},
-        'bank': PANEL | {'sg_battery_voltage', 'sg_battery_current', 'sg_battery_temperature', 'sg_battery_state_of_health', 'uid_battery_capacity_high_precision'},
+        'bank': PANEL | {'sg_battery_voltage', 'sg_battery_current'},
         'grid': PANEL | {'sg_import_power', 'sg_export_power', 'sg_meter_active_power', 'sg_phase_a_voltage', 'sg_grid_frequency', 'sg_power_factor'},
-        'energy': PANEL | {'sg_daily_pv_generation', 'sg_daily_direct_energy_consumption', 'sg_daily_consumed_energy', 'sg_daily_battery_charge', 'sg_daily_battery_discharge', 'sg_daily_exported_energy', 'sg_daily_imported_energy'},
     }
-    return frozenset(mapping.get(tab, PANEL | {'sg_inverter_temperature', 'uid_sg_running_state_raw'}))
+    return frozenset(mapping.get(tab, PANEL))
 
 
 def _parse_set_args(args: list[str]) -> dict[str, str]:
